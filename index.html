@@ -27,7 +27,7 @@
         <div>
           <p class="eyebrow">OPERATION 01 <span>—</span> QUIET ROUTE</p>
           <h1 id="mission-title">Stealth <span>Courier</span></h1>
-          <p class="mission-copy">Make the drop. Keep a low profile. Leave no trace.</p>
+          <p class="mission-copy">Collect the parcels. Avoid patrols, hide in shadows, and deliver quietly.</p>
         </div>
         <div class="mission-stats" aria-label="Mission progress">
           <div class="stat-card">
@@ -49,10 +49,17 @@
           <div class="weather-label"><span aria-hidden="true">☾</span> CLEAR NIGHT <span class="slash">·</span> 12°C</div>
         </div>
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Top-down warehouse district. Use arrow keys or WASD to move, E to collect parcels, and E at matching zones to deliver.">
+          <canvas id="game-canvas" aria-label="Top-down warehouse district with patrol guards and security cameras. Use arrow keys or WASD to move, stay still in marked hiding spots, and press E to collect or deliver parcels.">
             Your browser does not support the HTML canvas element.
           </canvas>
           <div class="canvas-vignette" aria-hidden="true"></div>
+          <div class="stealth-monitor" id="stealth-monitor">
+            <div class="detection-heading"><span class="detection-dot"></span><span id="detection-label">CLEAR</span></div>
+            <div class="detection-track" id="detection-meter" role="meter" aria-label="Security detection" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="detection-fill"></span>
+            </div>
+            <small id="cover-status">EXPOSED</small>
+          </div>
           <div class="toast" id="game-toast" role="status" aria-live="polite"></div>
           <div class="map-label map-label-nw">NORTH STORAGE <span>01</span></div>
           <div class="map-label map-label-ne">COLD DEPOT <span>02</span></div>

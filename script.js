@@ -12,6 +12,11 @@
   const cargoWeightLabel = document.getElementById("cargo-weight");
   const cargoConditionLabel = document.getElementById("cargo-condition");
   const packageTracker = document.getElementById("package-tracker");
+  const stealthMonitor = document.getElementById("stealth-monitor");
+  const detectionMeter = document.getElementById("detection-meter");
+  const detectionFill = document.getElementById("detection-fill");
+  const detectionLabel = document.getElementById("detection-label");
+  const coverStatus = document.getElementById("cover-status");
 
   const WORLD = { width: 1000, height: 562.5 };
   const keys = new Set();
@@ -39,14 +44,56 @@
     { x: 950, y: 364, w: 15, h: 11 },
     { x: 373, y: 364, w: 15, h: 11 }
   ];
+  const hidingSpots = [
+    { x: 402, y: 240, radius: 19 },
+    { x: 594, y: 239, radius: 19 },
+    { x: 640, y: 355, radius: 18 }
+  ];
+  const shadowPatches = [
+    { x: 330, y: 50, w: 18, h: 182 },
+    { x: 652, y: 50, w: 18, h: 182 },
+    { x: 330, y: 384, w: 18, h: 132 },
+    { x: 636, y: 384, w: 14, h: 132 }
+  ];
+  const restrictedAreas = [
+    { id: "NORTH SERVICE LANE", x: 348, y: 57, w: 76, h: 166 },
+    { id: "EAST LOADING YARD", x: 690, y: 263, w: 250, h: 82 },
+    { id: "SOUTH DOCK ACCESS", x: 575, y: 390, w: 68, h: 122 }
+  ];
+  const guards = [
+    {
+      id: "G-01", x: 350, y: 80, radius: 9, angle: 0, speed: 48, range: 170, fov: 1.1, state: "patrol", suspicion: 0,
+      route: [{ x: 350, y: 80 }, { x: 412, y: 80 }, { x: 412, y: 214 }, { x: 350, y: 214 }],
+      routeIndex: 1, lastSeen: { x: 350, y: 80 }, searchTimer: 0, seesPlayer: false
+    },
+    {
+      id: "G-02", x: 105, y: 300, radius: 9, angle: 0, speed: 53, range: 175, fov: 1.15, state: "patrol", suspicion: 0,
+      route: [{ x: 105, y: 300 }, { x: 300, y: 300 }, { x: 300, y: 339 }, { x: 105, y: 339 }],
+      routeIndex: 1, lastSeen: { x: 105, y: 300 }, searchTimer: 0, seesPlayer: false
+    },
+    {
+      id: "G-03", x: 585, y: 397, radius: 9, angle: 0, speed: 47, range: 160, fov: 1.05, state: "patrol", suspicion: 0,
+      route: [{ x: 585, y: 397 }, { x: 640, y: 397 }, { x: 640, y: 505 }, { x: 585, y: 505 }],
+      routeIndex: 1, lastSeen: { x: 585, y: 397 }, searchTimer: 0, seesPlayer: false
+    }
+  ];
+  const cameras = [
+    { x: 330, y: 240, baseAngle: 0, angle: 0, sweep: .52, phase: 0, range: 175, fov: Math.PI / 3 },
+    { x: 670, y: 240, baseAngle: Math.PI, angle: Math.PI, sweep: .48, phase: 2, range: 175, fov: Math.PI / 3 },
+    { x: 650, y: 382, baseAngle: Math.PI, angle: Math.PI, sweep: .38, phase: 4, range: 145, fov: Math.PI / 3 }
+  ];
   const player = {
     x: 500, y: 486, radius: 10, speed: Number(speedControl.value),
-    facing: 0, walkTime: 0, moving: false, vx: 0, vy: 0, impactCooldown: 0
+    facing: 0, walkTime: 0, moving: false, vx: 0, vy: 0, impactCooldown: 0, captureCooldown: 0
   };
   let lastTime = 0;
   let toastTimer;
   let completed = false;
   let animationId = 0;
+  let detectionLevel = 0;
+  let currentRestrictedArea = "";
+  let alertBand = "clear";
+  let alarmSent = false;
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -197,6 +244,129 @@
         ctx.strokeStyle = "rgba(220, 228, 199, .16)";
         ctx.strokeRect(x + .5, y + .5, 14, 10);
       }
+    }
+  }
+
+  function drawRestrictedAreas() {
+    for (const area of restrictedAreas) {
+      ctx.save();
+      ctx.fillStyle = "rgba(159, 65, 53, .13)";
+      ctx.fillRect(area.x, area.y, area.w, area.h);
+      ctx.strokeStyle = "rgba(223, 111, 92, .48)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([5, 5]);
+      ctx.strokeRect(area.x + .5, area.y + .5, area.w - 1, area.h - 1);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(237, 151, 129, .78)";
+      ctx.font = "7px 'DM Mono', monospace";
+      ctx.fillText("RESTRICTED", area.x + 5, area.y + 11);
+      ctx.restore();
+    }
+  }
+
+  function drawCover() {
+    for (const patch of shadowPatches) {
+      const gradient = ctx.createLinearGradient(patch.x, patch.y, patch.x + patch.w, patch.y);
+      gradient.addColorStop(0, "rgba(8, 13, 9, .42)");
+      gradient.addColorStop(.55, "rgba(8, 13, 9, .18)");
+      gradient.addColorStop(1, "rgba(8, 13, 9, .42)");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
+    }
+
+    hidingSpots.forEach((spot, index) => {
+      const shadow = ctx.createRadialGradient(spot.x, spot.y, 3, spot.x, spot.y, spot.radius + 5);
+      shadow.addColorStop(0, "rgba(7, 12, 8, .68)");
+      shadow.addColorStop(1, "rgba(7, 12, 8, 0)");
+      ctx.fillStyle = shadow;
+      ctx.fillRect(spot.x - spot.radius - 5, spot.y - spot.radius - 5, (spot.radius + 5) * 2, (spot.radius + 5) * 2);
+      ctx.strokeStyle = "rgba(173, 205, 143, .38)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(199, 224, 172, .65)";
+      ctx.font = "6px 'DM Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(index === 0 ? "HIDE" : "SHADOW", spot.x, spot.y + 2);
+      ctx.textAlign = "left";
+    });
+  }
+
+  function drawVisionCone(sensor, color) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(sensor.x, sensor.y);
+    ctx.arc(sensor.x, sensor.y, sensor.range, sensor.angle - sensor.fov / 2, sensor.angle + sensor.fov / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = color.replace(/[\d.]+\)$/, "0.24)");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sensor.x, sensor.y);
+    ctx.lineTo(sensor.x + Math.cos(sensor.angle - sensor.fov / 2) * sensor.range, sensor.y + Math.sin(sensor.angle - sensor.fov / 2) * sensor.range);
+    ctx.moveTo(sensor.x, sensor.y);
+    ctx.lineTo(sensor.x + Math.cos(sensor.angle + sensor.fov / 2) * sensor.range, sensor.y + Math.sin(sensor.angle + sensor.fov / 2) * sensor.range);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawSecurityCamera(camera, index) {
+    drawVisionCone(camera, "rgba(235, 119, 88, .075)");
+    ctx.save();
+    ctx.translate(camera.x, camera.y);
+    ctx.rotate(camera.angle);
+    ctx.fillStyle = "#18211a";
+    roundedRect(-7, -5, 14, 10, 2);
+    ctx.fill();
+    ctx.fillStyle = "#a9b5a2";
+    ctx.fillRect(-6, -4, 8, 8);
+    ctx.fillStyle = "#e87d68";
+    ctx.beginPath();
+    ctx.arc(2, 0, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = "rgba(222, 151, 125, .66)";
+    ctx.font = "6px 'DM Mono', monospace";
+    ctx.fillText(`CAM-${index + 1}`, camera.x - 12, camera.y + 13);
+  }
+
+  function drawGuard(guard) {
+    const coneColor = guard.state === "chase" ? "rgba(239, 91, 77, .12)" : "rgba(245, 196, 94, .09)";
+    drawVisionCone(guard, coneColor);
+
+    ctx.save();
+    ctx.translate(guard.x, guard.y);
+    ctx.rotate(guard.angle);
+    ctx.fillStyle = "#27342b";
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 8, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = guard.state === "chase" ? "#e46e58" : "#b9a36b";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d4b28e";
+    ctx.beginPath();
+    ctx.arc(0, -8, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#334037";
+    ctx.beginPath();
+    ctx.arc(0, -9.5, 5, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = guard.state === "chase" ? "#ff8e72" : "#d7c58e";
+    ctx.fillRect(-4, -8, 8, 1.5);
+    ctx.restore();
+
+    if (guard.state === "chase" || guard.suspicion > 20) {
+      ctx.fillStyle = "rgba(8, 13, 9, .8)";
+      roundedRect(guard.x - 12, guard.y - 20, 24, 3, 1);
+      ctx.fill();
+      ctx.fillStyle = guard.state === "chase" ? "#ed7867" : "#e5bd68";
+      ctx.fillRect(guard.x - 11, guard.y - 19, 22 * guard.suspicion / 100, 1);
     }
   }
 
@@ -373,6 +543,10 @@
     if (!ctx || !canvas.width || !canvas.height) return;
     ctx.clearRect(0, 0, WORLD.width, WORLD.height);
     drawGround();
+    drawCover();
+    drawRestrictedAreas();
+    cameras.forEach(drawSecurityCamera);
+    guards.forEach(drawGuard);
     drawScenery();
     buildings.forEach(drawBuilding);
     deliveryZones.forEach(drawDeliveryZone);
@@ -380,14 +554,205 @@
     drawCourier();
   }
 
-  function isBlocked(x, y) {
+  function isPlayerHidden() {
+    return !player.moving && Math.hypot(player.vx, player.vy) < 22 &&
+      hidingSpots.some(spot => Math.hypot(player.x - spot.x, player.y - spot.y) <= spot.radius);
+  }
+
+  function isPlayerInShadow() {
+    return shadowPatches.some(patch =>
+      player.x >= patch.x && player.x <= patch.x + patch.w &&
+      player.y >= patch.y && player.y <= patch.y + patch.h
+    );
+  }
+
+  function findRestrictedArea() {
+    return restrictedAreas.find(area =>
+      player.x >= area.x && player.x <= area.x + area.w &&
+      player.y >= area.y && player.y <= area.y + area.h
+    );
+  }
+
+  function angleDifference(a, b) {
+    return Math.atan2(Math.sin(a - b), Math.cos(a - b));
+  }
+
+  function hasLineOfSight(source, target) {
+    const dx = target.x - source.x;
+    const dy = target.y - source.y;
+    const distance = Math.hypot(dx, dy);
+    const steps = Math.ceil(distance / 9);
+    for (let step = 1; step < steps; step++) {
+      const progress = step / steps;
+      if (isBlocked(source.x + dx * progress, source.y + dy * progress, 1)) return false;
+    }
+    return true;
+  }
+
+  function visibilityFactor(sensor) {
+    if (isPlayerHidden()) return 0;
+    const dx = player.x - sensor.x;
+    const dy = player.y - sensor.y;
+    const distance = Math.hypot(dx, dy);
+    const direction = Math.atan2(dy, dx);
+    const angleDelta = Math.abs(angleDifference(direction, sensor.angle));
+    if (distance > sensor.range || angleDelta > sensor.fov / 2 || !hasLineOfSight(sensor, player)) return 0;
+
+    const edgeFactor = 1 - angleDelta / (sensor.fov / 2);
+    const distanceFactor = 1 - distance / sensor.range;
+    const motionFactor = player.moving ? (getCargoWeight() ? 1.12 : 1.25) : .68;
+    const shadowFactor = isPlayerInShadow() ? .32 : 1;
+    return Math.min(1, (.35 + edgeFactor * .65) * (.5 + distanceFactor * .5) * motionFactor * shadowFactor);
+  }
+
+  function updateStealthMonitor(hidden, shadowed, restricted) {
+    const band = detectionLevel >= 100 ? "alert" : detectionLevel >= 70 ? "spotted" : detectionLevel >= 25 ? "suspicious" : "clear";
+    stealthMonitor.classList.remove("is-alert", "is-spotted", "is-suspicious", "is-hidden");
+    stealthMonitor.classList.add(`is-${band}`);
+    if (hidden) stealthMonitor.classList.add("is-hidden");
+    detectionLabel.textContent = band === "alert" ? "FULL ALERT" : band === "spotted" ? "SPOTTED" : band === "suspicious" ? "SUSPICIOUS" : "CLEAR";
+    detectionFill.style.width = `${Math.round(detectionLevel)}%`;
+    detectionMeter.setAttribute("aria-valuenow", String(Math.round(detectionLevel)));
+    coverStatus.textContent = hidden ? "HIDDEN / STAY STILL" : restricted ? "RESTRICTED AREA" : shadowed ? "IN SHADOW" : "EXPOSED";
+  }
+
+  function updateSecurity(delta) {
+    const restricted = findRestrictedArea();
+    const hidden = isPlayerHidden();
+    const shadowed = isPlayerInShadow();
+    const restrictedId = restricted ? restricted.id : "";
+    if (restrictedId && restrictedId !== currentRestrictedArea) {
+      showToast(`RESTRICTED AREA / ${restrictedId}`);
+    }
+    currentRestrictedArea = restrictedId;
+
+    const time = performance.now() / 1000;
+    cameras.forEach(camera => {
+      camera.angle = camera.baseAngle + Math.sin(time * .65 + camera.phase) * camera.sweep;
+    });
+
+    let strongestSight = 0;
+    guards.forEach(guard => {
+      const sight = visibilityFactor(guard);
+      guard.seesPlayer = sight > 0;
+      strongestSight = Math.max(strongestSight, sight);
+      if (guard.seesPlayer) {
+        guard.suspicion = Math.min(100, guard.suspicion + (24 + sight * 58) * delta);
+        guard.lastSeen = { x: player.x, y: player.y };
+        guard.searchTimer = 4.5;
+        if (guard.suspicion >= 62) guard.state = "chase";
+      } else if (guard.state !== "chase") {
+        guard.suspicion = Math.max(0, guard.suspicion - 12 * delta);
+      }
+    });
+    cameras.forEach(camera => {
+      strongestSight = Math.max(strongestSight, visibilityFactor(camera));
+    });
+
+    const detectorGain = strongestSight > 0 ? (18 + strongestSight * 54) * delta : -20 * delta;
+    const restrictedGain = restricted && !hidden ? 8 * delta : 0;
+    detectionLevel = Math.max(0, Math.min(100, detectionLevel + detectorGain + restrictedGain));
+
+    if (detectionLevel >= 100 && !alarmSent) {
+      alarmSent = true;
+      guards.forEach(guard => {
+        guard.state = "chase";
+        guard.lastSeen = { x: player.x, y: player.y };
+        guard.searchTimer = 5;
+      });
+    } else if (detectionLevel < 20) {
+      alarmSent = false;
+    }
+
+    const nextBand = detectionLevel >= 100 ? "alert" : detectionLevel >= 70 ? "spotted" : detectionLevel >= 25 ? "suspicious" : "clear";
+    if (nextBand !== alertBand) {
+      if (nextBand === "suspicious") showToast("SECURITY SUSPICIOUS / MOVE INTO COVER");
+      if (nextBand === "spotted") showToast("VISION LOCK / BREAK LINE OF SIGHT");
+      if (nextBand === "alert") showToast("ALARM TRIGGERED / GUARDS ARE CLOSING IN");
+      alertBand = nextBand;
+    }
+    updateStealthMonitor(hidden, shadowed, restricted);
+  }
+
+  function capturePlayer(guard) {
+    if (player.captureCooldown > 0) return;
+    const caughtAt = { x: player.x, y: player.y };
+    const cargo = getCarriedPackages();
+    cargo.forEach((pkg, index) => {
+      pkg.status = "ground";
+      pkg.condition = Math.max(0, pkg.condition - 15);
+      pkg.x = Math.max(18, Math.min(WORLD.width - 18, caughtAt.x + (index % 3 - 1) * 17));
+      pkg.y = Math.max(18, Math.min(WORLD.height - 18, caughtAt.y + (Math.floor(index / 3) - .5) * 17));
+    });
+    player.x = 500;
+    player.y = 486;
+    player.vx = 0;
+    player.vy = 0;
+    player.captureCooldown = 2.2;
+    detectionLevel = Math.min(detectionLevel, 24);
+    alarmSent = false;
+    guards.forEach(other => {
+      other.state = "patrol";
+      other.suspicion = 0;
+      other.searchTimer = 0;
+      other.seesPlayer = false;
+    });
+    updateHud();
+    objectiveText.textContent = cargo.length ? "Caught · cargo dropped nearby; recover it and continue" : "Caught · back at the courier start point";
+    showToast(`CAUGHT BY ${guard.id} / ${cargo.length ? "CARGO DROPPED · CONDITION DAMAGED" : "RETURNED TO START"}`);
+  }
+
+  function updateGuards(delta) {
+    guards.forEach(guard => {
+      if (guard.state === "chase" && !guard.seesPlayer) {
+        guard.searchTimer -= delta;
+        if (Math.hypot(guard.x - guard.lastSeen.x, guard.y - guard.lastSeen.y) < 20) {
+          guard.searchTimer -= delta * .8;
+        }
+        if (guard.searchTimer <= 0) {
+          guard.state = "patrol";
+          guard.suspicion = 0;
+        }
+      }
+
+      let target;
+      if (guard.state === "chase") {
+        target = guard.seesPlayer ? player : guard.lastSeen;
+      } else {
+        target = guard.route[guard.routeIndex];
+        if (Math.hypot(guard.x - target.x, guard.y - target.y) < 7) {
+          guard.routeIndex = (guard.routeIndex + 1) % guard.route.length;
+          target = guard.route[guard.routeIndex];
+        }
+      }
+
+      const dx = target.x - guard.x;
+      const dy = target.y - guard.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 1) {
+        guard.angle = Math.atan2(dy, dx);
+        const speed = guard.state === "chase" ? 94 : guard.speed;
+        const step = Math.min(distance, speed * delta);
+        const nextX = guard.x + dx / distance * step;
+        const nextY = guard.y + dy / distance * step;
+        if (!isBlocked(nextX, guard.y, guard.radius)) guard.x = nextX;
+        if (!isBlocked(guard.x, nextY, guard.radius)) guard.y = nextY;
+      }
+
+      if (Math.hypot(player.x - guard.x, player.y - guard.y) < player.radius + guard.radius + 2) {
+        capturePlayer(guard);
+      }
+    });
+  }
+
+  function isBlocked(x, y, radius = player.radius) {
     const hitsBuilding = buildings.some(({ x: bx, y: by, w, h }) =>
-      x + player.radius > bx && x - player.radius < bx + w &&
-      y + player.radius > by && y - player.radius < by + h
+      x + radius > bx && x - radius < bx + w &&
+      y + radius > by && y - radius < by + h
     );
     const hitsObstacle = obstacles.some(({ x: ox, y: oy, w, h }) =>
-      x + player.radius > ox && x - player.radius < ox + w &&
-      y + player.radius > oy && y - player.radius < oy + h
+      x + radius > ox && x - radius < ox + w &&
+      y + radius > oy && y - radius < oy + h
     );
     return hitsBuilding || hitsObstacle;
   }
@@ -409,6 +774,7 @@
   function update(delta) {
     if (completed) return;
     player.impactCooldown = Math.max(0, player.impactCooldown - delta);
+    player.captureCooldown = Math.max(0, player.captureCooldown - delta);
     let dx = 0;
     let dy = 0;
     if (keys.has("arrowleft") || keys.has("a")) dx--;
@@ -454,6 +820,8 @@
     }
     player.moving = Math.hypot(player.x - oldX, player.y - oldY) > 0.03;
     if (player.moving) player.walkTime += delta;
+    updateSecurity(delta);
+    updateGuards(delta);
   }
 
   function showToast(message, duration = 1800) {
@@ -519,12 +887,30 @@
     player.vx = 0;
     player.vy = 0;
     player.impactCooldown = 0;
+    player.captureCooldown = 0;
     packages.forEach(pkg => {
       pkg.status = "ground";
       pkg.condition = 100;
     });
+    guards.forEach(guard => {
+      const start = guard.route[0];
+      guard.x = start.x;
+      guard.y = start.y;
+      guard.routeIndex = 1;
+      guard.angle = 0;
+      guard.state = "patrol";
+      guard.suspicion = 0;
+      guard.lastSeen = { x: start.x, y: start.y };
+      guard.searchTimer = 0;
+      guard.seesPlayer = false;
+    });
     completed = false;
+    detectionLevel = 0;
+    currentRestrictedArea = "";
+    alertBand = "clear";
+    alarmSent = false;
     updateHud();
+    updateStealthMonitor(false, false, false);
     objectiveText.textContent = "OBJECTIVE — Collect packages and deliver them to their marked zones";
     toast.classList.remove("visible");
     draw();
@@ -549,6 +935,7 @@
   window.addEventListener("resize", resizeCanvas);
   resetButton.addEventListener("click", resetGame);
   updateHud();
+  updateStealthMonitor(false, false, false);
   speedControl.addEventListener("input", () => {
     player.speed = Number(speedControl.value);
     speedValue.value = speedControl.value;
