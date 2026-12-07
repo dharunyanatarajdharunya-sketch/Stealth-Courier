@@ -7,6 +7,8 @@
   const objectiveText = document.getElementById("objective-text");
   const toast = document.getElementById("game-toast");
   const resetButton = document.getElementById("reset-button");
+  const speedControl = document.getElementById("speed-control");
+  const speedValue = document.getElementById("speed-value");
 
   const WORLD = { width: 1000, height: 562.5 };
   const keys = new Set();
@@ -21,7 +23,15 @@
     { x: 625, y: 300, label: "COLD DEPOT", delivered: false },
     { x: 565, y: 370, label: "LOADING BAY", delivered: false }
   ];
-  const player = { x: 500, y: 486, radius: 11, speed: 175, facing: 0 };
+  const obstacles = [
+    { x: 27, y: 269, w: 15, h: 11 },
+    { x: 950, y: 364, w: 15, h: 11 },
+    { x: 373, y: 364, w: 15, h: 11 }
+  ];
+  const player = {
+    x: 500, y: 486, radius: 10, speed: Number(speedControl.value),
+    facing: 0, walkTime: 0, moving: false, parcels: drops.length, vx: 0, vy: 0
+  };
   let lastTime = 0;
   let toastTimer;
   let completed = false;
@@ -193,38 +203,88 @@
     }
   }
 
-  function drawPlayer() {
-    const { x, y, radius } = player;
-    const shadow = ctx.createRadialGradient(x, y + 8, 2, x, y + 8, 23);
-    shadow.addColorStop(0, "rgba(5, 9, 6, .48)");
-    shadow.addColorStop(1, "rgba(5, 9, 6, 0)");
-    ctx.fillStyle = shadow;
-    ctx.fillRect(x - 24, y - 16, 48, 48);
+  function drawParcel(x, y, size) {
+    ctx.fillStyle = "#c08a50";
+    ctx.fillRect(x - size / 2, y - size / 2, size, size);
+    ctx.fillStyle = "#e3bb79";
+    ctx.fillRect(x - size / 2 + 1, y - size / 2 + 1, size - 2, 2);
+    ctx.fillStyle = "#80603d";
+    ctx.fillRect(x - 1, y - size / 2, 2, size);
+    ctx.strokeStyle = "rgba(48, 36, 22, .65)";
+    ctx.lineWidth = .7;
+    ctx.strokeRect(x - size / 2 + .5, y - size / 2 + .5, size - 1, size - 1);
+  }
+
+  function drawCourier() {
+    const { x, y } = player;
+    const stride = player.moving ? Math.sin(player.walkTime * 13) : 0;
+    const bounce = player.moving ? Math.abs(Math.sin(player.walkTime * 13)) * 1.2 : 0;
 
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x, y + bounce);
     ctx.rotate(player.facing);
+
+    const shadow = ctx.createRadialGradient(0, 8, 2, 0, 8, 20);
+    shadow.addColorStop(0, "rgba(5, 9, 6, .52)");
+    shadow.addColorStop(1, "rgba(5, 9, 6, 0)");
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-21, -12, 42, 38);
+
+    if (player.parcels > 0) {
+      const packBob = player.moving ? Math.sin(player.walkTime * 13 + .7) * 1.5 : Math.sin(player.walkTime * 2) * .5;
+      ctx.fillStyle = "#344537";
+      ctx.beginPath();
+      ctx.ellipse(0, 5 + packBob, 8, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawParcel(0, 5 + packBob, 9);
+      if (player.parcels > 1) drawParcel(-5, 1 + packBob, 6);
+      if (player.parcels > 2) drawParcel(5, 1 + packBob, 6);
+    }
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#253629";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-3, 5);
+    ctx.lineTo(-4 + stride * 3, 10);
+    ctx.lineTo(-4 - stride * 5, 15);
+    ctx.moveTo(3, 5);
+    ctx.lineTo(4 - stride * 3, 10);
+    ctx.lineTo(4 + stride * 5, 15);
+    ctx.stroke();
+
     ctx.fillStyle = "#c3fa77";
     ctx.beginPath();
-    ctx.moveTo(0, -radius - 3);
-    ctx.lineTo(radius + 2, 0);
-    ctx.lineTo(0, radius + 1);
-    ctx.lineTo(-radius - 2, 0);
+    ctx.ellipse(0, 0, 7, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#91c957";
+    ctx.fillRect(-5, -2, 10, 4);
+
+    ctx.strokeStyle = "#9cb96f";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-6, -2);
+    ctx.lineTo(-9 - stride * 3, 3);
+    ctx.moveTo(6, -2);
+    ctx.lineTo(9 + stride * 3, 3);
+    ctx.stroke();
+
+    ctx.fillStyle = "#ecc99b";
+    ctx.beginPath();
+    ctx.arc(0, -9, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#27342b";
+    ctx.beginPath();
+    ctx.arc(0, -10.5, 5.4, Math.PI, Math.PI * 2);
+    ctx.lineTo(5, -8);
+    ctx.lineTo(-5, -8);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#2f4930";
-    ctx.beginPath();
-    ctx.arc(0, 0, 4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(228, 255, 190, .8)";
-    ctx.fillRect(-1, -radius - 1, 2, 5);
-    ctx.restore();
+    ctx.fillStyle = "#c3fa77";
+    ctx.fillRect(-4, -8, 8, 1.5);
 
-    ctx.strokeStyle = "rgba(195, 250, 119, .14)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(x, y, 18, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.restore();
   }
 
   function draw() {
@@ -234,14 +294,19 @@
     drawScenery();
     buildings.forEach(drawBuilding);
     drops.forEach(drawDrop);
-    drawPlayer();
+    drawCourier();
   }
 
   function isBlocked(x, y) {
-    return buildings.some(({ x: bx, y: by, w, h }) =>
+    const hitsBuilding = buildings.some(({ x: bx, y: by, w, h }) =>
       x + player.radius > bx && x - player.radius < bx + w &&
       y + player.radius > by && y - player.radius < by + h
     );
+    const hitsObstacle = obstacles.some(({ x: ox, y: oy, w, h }) =>
+      x + player.radius > ox && x - player.radius < ox + w &&
+      y + player.radius > oy && y - player.radius < oy + h
+    );
+    return hitsBuilding || hitsObstacle;
   }
 
   function update(delta) {
@@ -257,14 +322,26 @@
       const length = Math.hypot(dx, dy);
       dx /= length;
       dy /= length;
-      player.facing = Math.atan2(dy, dx) + Math.PI / 2;
-      const moveX = dx * player.speed * delta;
-      const moveY = dy * player.speed * delta;
-      const nextX = Math.max(player.radius + 3, Math.min(WORLD.width - player.radius - 3, player.x + moveX));
-      const nextY = Math.max(player.radius + 3, Math.min(WORLD.height - player.radius - 3, player.y + moveY));
-      if (!isBlocked(nextX, player.y)) player.x = nextX;
-      if (!isBlocked(player.x, nextY)) player.y = nextY;
     }
+
+    const blend = 1 - Math.exp(-14 * delta);
+    player.vx += ((dx * player.speed) - player.vx) * blend;
+    player.vy += ((dy * player.speed) - player.vy) * blend;
+    const oldX = player.x;
+    const oldY = player.y;
+    const nextX = Math.max(player.radius + 3, Math.min(WORLD.width - player.radius - 3, player.x + player.vx * delta));
+    const nextY = Math.max(player.radius + 3, Math.min(WORLD.height - player.radius - 3, player.y + player.vy * delta));
+
+    if (isBlocked(nextX, player.y)) player.vx = 0;
+    else player.x = nextX;
+    if (isBlocked(player.x, nextY)) player.vy = 0;
+    else player.y = nextY;
+
+    if ((dx || dy) && (player.vx || player.vy)) {
+      player.facing = Math.atan2(dy || player.vy, dx || player.vx) + Math.PI / 2;
+    }
+    player.moving = Math.hypot(player.x - oldX, player.y - oldY) > 0.03;
+    if (player.moving) player.walkTime += delta;
   }
 
   function showToast(message) {
@@ -286,6 +363,7 @@
     }
 
     target.delivered = true;
+    player.parcels = Math.max(0, player.parcels - 1);
     const count = drops.filter(drop => drop.delivered).length;
     deliveryCount.innerHTML = `${String(count).padStart(2, "0")} <small>/ 03</small>`;
     if (count === drops.length) {
@@ -303,6 +381,11 @@
     player.x = 500;
     player.y = 486;
     player.facing = 0;
+    player.walkTime = 0;
+    player.moving = false;
+    player.parcels = drops.length;
+    player.vx = 0;
+    player.vy = 0;
     drops.forEach(drop => { drop.delivered = false; });
     completed = false;
     deliveryCount.innerHTML = "00 <small>/ 03</small>";
@@ -329,6 +412,11 @@
   window.addEventListener("blur", () => keys.clear());
   window.addEventListener("resize", resizeCanvas);
   resetButton.addEventListener("click", resetGame);
+  speedControl.addEventListener("input", () => {
+    player.speed = Number(speedControl.value);
+    speedValue.value = speedControl.value;
+    speedValue.textContent = speedControl.value;
+  });
 
   resizeCanvas();
   animationId = window.requestAnimationFrame(frame);
