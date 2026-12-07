@@ -25,6 +25,7 @@
   const hudLevel = document.getElementById("hud-level");
   const collectedCountLabel = document.getElementById("collected-count");
   const scoreCountLabel = document.getElementById("score-count");
+  const pauseButton = document.getElementById("pause-button");
   const missionCopy = document.querySelector(".mission-copy");
   const gameFrame = document.querySelector(".game-frame");
   const gameOverlay = document.getElementById("game-overlay");
@@ -141,36 +142,36 @@
         { id: "PKG-02", x: 235, y: 304, weight: 1.8, destination: 0, condition: 100, status: "ground" },
         { id: "PKG-03", x: 780, y: 360, weight: 2.0, destination: 0, condition: 100, status: "ground" }
       ],
-      obstacles: [obstacles[0], obstacles[1], obstacles[3]],
+      obstacles: cloneData([obstacles[0], obstacles[1], obstacles[3]]),
       hidingSpots: [{ x: 402, y: 240, radius: 19 }, { x: 594, y: 239, radius: 19 }, { x: 365, y: 360, radius: 18 }, { x: 640, y: 355, radius: 18 }],
       restrictedAreas: [],
-      guards: [guards[0]],
-      cameras: [cameras[0]],
+      guards: cloneData([guards[0]]),
+      cameras: cloneData([cameras[0]]),
       lasers: []
     },
     2: {
       name: "Security Challenge",
       description: "Five parcels, three guards, overlapping cameras, and active laser lanes.",
       time: 180,
-      packages: packages.slice(0, 5),
-      obstacles: obstacles.slice(0, 7),
-      hidingSpots: hidingSpots,
-      restrictedAreas: restrictedAreas,
-      guards: guards.slice(0, 3),
-      cameras: cameras.slice(0, 4),
-      lasers: laserBarriers.slice(0, 2)
+      packages: cloneData(packages.slice(0, 5)),
+      obstacles: cloneData(obstacles.slice(0, 7)),
+      hidingSpots: cloneData(hidingSpots),
+      restrictedAreas: cloneData(restrictedAreas),
+      guards: cloneData(guards.slice(0, 3)),
+      cameras: cloneData(cameras.slice(0, 4)),
+      lasers: cloneData(laserBarriers.slice(0, 2))
     },
     3: {
       name: "Impossible Delivery",
       description: "Seven fragile loads. Five hunters. One clean escape.",
       time: 120,
-      packages: packages,
-      obstacles: obstacles,
-      hidingSpots: hidingSpots,
-      restrictedAreas: restrictedAreas,
-      guards: guards,
-      cameras: cameras,
-      lasers: laserBarriers
+      packages: cloneData(packages),
+      obstacles: cloneData(obstacles),
+      hidingSpots: cloneData(hidingSpots),
+      restrictedAreas: cloneData(restrictedAreas),
+      guards: cloneData(guards),
+      cameras: cloneData(cameras),
+      lasers: cloneData(laserBarriers)
     }
   };
   const player = {
@@ -952,6 +953,7 @@
     challengeBriefing.classList.add("is-detected");
     challengeStatus.textContent = "DETECTION RECORDED";
     challengeMessage.textContent = "Security has detected you. Continue to practice, but this run can no longer qualify as a clean escape.";
+    playSound("warning");
   }
 
   function updateMovingObstacles() {
@@ -1116,8 +1118,8 @@
       missionExpired = true;
       missionFailed = true;
       challengeStatus.textContent = "TIME EXPIRED";
-      challengeMessage.textContent = "Lockdown sealed the site. Restart Level 3 and find a faster, undetected route.";
-      showToast("COUNTDOWN EXPIRED / RESTART LEVEL 3", 0);
+      challengeMessage.textContent = `Lockdown sealed the site. Restart Level ${currentLevel} and find a faster, undetected route.`;
+      showToast(`COUNTDOWN EXPIRED / RESTART LEVEL ${currentLevel}`, 0);
       playSound("failure");
       showGameOver("The countdown expired and lockdown sealed the site.");
       return;
@@ -1216,13 +1218,159 @@
     }
   }
 
+  function initializeAudio() {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      showToast("WEB AUDIO IS NOT AVAILABLE IN THIS BROWSER");
+      return false;
+    }
+
+    if (!audioContext) {
+      audioContext = new AudioContextConstructor();
+      musicGain = audioContext.createGain();
+      musicGain.gain.value = 0;
+      musicGain.connect(audioContext.destination);
+      sfxGain = audioContext.createGain();
+      sfxGain.gain.value = 0;
+      sfxGain.connect(audioContext.destination);
+
+      musicOscillator = audioContext.createOscillator();
+      musicOscillator.type = "triangle";
+      musicOscillator.frequency.value = 110;
+      musicOscillator.connect(musicGain);
+      musicOscillator.start();
+
+      musicHarmonyOscillator = audioContext.createOscillator();
+      musicHarmonyOscillator.type = "sine";
+      musicHarmonyOscillator.frequency.value = 164.81;
+      musicHarmonyOscillator.connect(musicGain);
+      musicHarmonyOscillator.start();
+    }
+
+    if (audioContext.state === "suspended") {
+      audioContext.resume().catch(() => showToast("AUDIO PLAYBACK IS BLOCKED BY THE BROWSER"));
+    }
+    updateAudioVolumes();
+    return true;
+  }
+
+  function updateAudioVolumes() {
+    if (!audioContext) return;
+    const now = audioContext.currentTime;
+    musicGain.gain.setTargetAtTime(musicEnabled ? musicLevel * .12 : 0, now, .08);
+    sfxGain.gain.setTargetAtTime(sfxEnabled ? sfxLevel : 0, now, .05);
+  }
+
+  function startAmbientMusic() {
+    if (!musicEnabled || !initializeAudio()) return;
+    if (musicInterval) return;
+    const notes = [110, 130.81, 146.83, 98, 123.47, 164.81, 146.83, 82.41];
+    musicInterval = window.setInterval(() => {
+      if (!audioContext || !musicEnabled) return;
+      const note = notes[musicNoteIndex % notes.length];
+      const now = audioContext.currentTime;
+      musicOscillator.frequency.setTargetAtTime(note, now, .22);
+      musicHarmonyOscillator.frequency.setTargetAtTime(note * 1.5, now, .3);
+      musicNoteIndex++;
+    }, 1050);
+  }
+
+  function playTone(frequency, duration, waveform, volume, delay = 0) {
+    if (!sfxEnabled || !audioContext || !sfxGain) return;
+    const startAt = audioContext.currentTime + delay;
+    const oscillator = audioContext.createOscillator();
+    const envelope = audioContext.createGain();
+    oscillator.type = waveform;
+    oscillator.frequency.setValueAtTime(frequency, startAt);
+    envelope.gain.setValueAtTime(.0001, startAt);
+    envelope.gain.exponentialRampToValueAtTime(Math.max(.0002, volume), startAt + .012);
+    envelope.gain.exponentialRampToValueAtTime(.0001, startAt + duration);
+    oscillator.connect(envelope);
+    envelope.connect(sfxGain);
+    oscillator.start(startAt);
+    oscillator.stop(startAt + duration + .02);
+  }
+
+  function playSound(effect) {
+    if (!sfxEnabled || !audioContext) return;
+    if (effect === "footstep") {
+      playTone(footstepIndex++ % 2 ? 118 : 91, .07, "triangle", .19);
+    } else if (effect === "pickup") {
+      playTone(440, .12, "sine", .2);
+      playTone(660, .16, "sine", .18, .07);
+    } else if (effect === "delivery") {
+      playTone(392, .18, "triangle", .23);
+      playTone(494, .2, "triangle", .21, .08);
+      playTone(587, .3, "sine", .19, .16);
+    } else if (effect === "warning") {
+      playTone(740, .12, "square", .15);
+      playTone(560, .15, "square", .17, .16);
+      playTone(740, .22, "square", .17, .36);
+    } else if (effect === "failure") {
+      playTone(294, .24, "triangle", .2);
+      playTone(220, .36, "triangle", .17, .18);
+    } else if (effect === "victory") {
+      playTone(392, .18, "sine", .2);
+      playTone(494, .18, "sine", .2, .12);
+      playTone(587, .2, "sine", .2, .24);
+      playTone(784, .38, "sine", .2, .36);
+    } else if (effect === "ui") {
+      playTone(520, .06, "sine", .1);
+    }
+  }
+
+  function showGameOver(message) {
+    gameState = "gameover";
+    keys.clear();
+    document.getElementById("gameover-summary").textContent = message;
+    document.getElementById("failed-score").textContent = String(score).padStart(6, "0");
+    showPanel(gameoverScreen);
+  }
+
+  function showVictory() {
+    score += Math.ceil(timeRemaining) * 5 + currentLevel * 250;
+    updateHud();
+    gameState = "victory";
+    keys.clear();
+    document.getElementById("victory-summary").textContent =
+      `Level ${currentLevel} cleared in ${formatTime(LEVEL_PRESETS[currentLevel].time - timeRemaining)} with every parcel secured and no detection.`;
+    document.getElementById("final-score").textContent = String(score).padStart(6, "0");
+    playSound("victory");
+    showPanel(victoryScreen);
+  }
+
+  function startLevel(level) {
+    if (!applyLevel(level)) return;
+    score = 0;
+    resetGame();
+    gameState = "playing";
+    hideOverlay();
+    initializeAudio();
+    startAmbientMusic();
+  }
+
+  function restartLevel() {
+    score = 0;
+    resetGame();
+    gameState = "playing";
+    hideOverlay();
+    initializeAudio();
+    startAmbientMusic();
+  }
+
+  function returnToMainMenu() {
+    keys.clear();
+    gameState = "start";
+    showPanel(startScreen);
+  }
+
   function interact() {
+    if (gameState !== "playing") return;
     if (missionExpired || missionFailed) {
-      showToast("CHALLENGE FAILED / RESTART LEVEL 3", 0);
+      showToast(`CHALLENGE FAILED / RESTART LEVEL ${currentLevel}`, 0);
       return;
     }
     if (completed) {
-      resetGame();
       return;
     }
 
@@ -1233,15 +1381,18 @@
         challengeBriefing.classList.add("is-detected");
         challengeStatus.textContent = "ESCAPE FAILED / DETECTED";
         challengeMessage.textContent = "You reached extraction, but security detected you during the run. Restart and complete the entire route unseen.";
-        objectiveText.textContent = "LEVEL 3 FAILED — detection prevents a clean escape";
+        objectiveText.textContent = `LEVEL ${currentLevel} FAILED — detection prevents a clean escape`;
         showToast("EXTRACTION REACHED / CLEAN RUN FAILED", 0);
+        playSound("failure");
+        showGameOver("The courier reached extraction, but security detected the operation.");
       } else {
         completed = true;
         challengeBriefing.classList.add("is-clear");
-        challengeStatus.textContent = "CLEAN ESCAPE / +1500 XP";
-        challengeMessage.textContent = "All seven packages secured and the site cleared without detection. Reward: +1500 Courier XP.";
-        objectiveText.textContent = "LEVEL 3 CLEAR — all deliveries secured, clean escape confirmed";
-        showToast("IMPOSSIBLE DELIVERY COMPLETE / CLEAN ESCAPE / +1500 XP", 0);
+        challengeStatus.textContent = "CLEAN ESCAPE / LEVEL CLEAR";
+        challengeMessage.textContent = `All ${packages.length} packages secured and the site cleared without detection.`;
+        objectiveText.textContent = `LEVEL ${currentLevel} CLEAR — all deliveries secured, clean escape confirmed`;
+        showToast(`LEVEL ${currentLevel} CLEAR / CLEAN ESCAPE`, 0);
+        showVictory();
       }
       draw();
       return;
@@ -1250,17 +1401,20 @@
     const pickup = packages.find(pkg => pkg.status === "ground" && Math.hypot(player.x - pkg.x, player.y - pkg.y) < 25);
     if (pickup) {
       pickup.status = "carried";
+      score += 100;
       updateHud();
       objectiveText.textContent = `${pickup.id} collected · ${packages.filter(pkg => pkg.status !== "ground").length}/${packages.length} secured`;
       showToast(`PICKED UP ${pickup.id} / ${pickup.weight.toFixed(1)} KG`);
+      playSound("pickup");
       if (!secureAreaUnlocked && packages.every(pkg => pkg.status !== "ground")) {
         secureAreaUnlocked = true;
         challengeStatus.textContent = "SECURE AREA UNLOCKED";
         challengeMessage.textContent = everDetected
-          ? "All seven packages collected. The high-security drop is open, but detection has already voided the clean run."
-          : "All seven packages collected. The high-security drop is open; deliver the full load, then reach extraction.";
-        objectiveText.textContent = "HIGH-SECURITY DROP UNLOCKED — bring all seven packages to the marked zone";
-        showToast("ALL SEVEN PACKAGES COLLECTED / HIGH-SECURITY DROP UNLOCKED");
+          ? `All ${packages.length} packages collected. The high-security drop is open, but detection has voided the clean run.`
+          : `All ${packages.length} packages collected. Deliver the full load, then reach extraction unseen.`;
+        objectiveText.textContent = `HIGH-SECURITY DROP UNLOCKED — bring all ${packages.length} packages to the marked zone`;
+        showToast(`ALL ${packages.length} PACKAGES COLLECTED / HIGH-SECURITY DROP UNLOCKED`);
+        playSound("delivery");
       }
       draw();
       return;
@@ -1280,22 +1434,24 @@
     const cargo = getCarriedPackages();
     const matchingCargo = cargo.filter(pkg => pkg.destination === zoneIndex);
     if (!matchingCargo.length) {
-      showToast("NO CARGO TO SECURE / COLLECT THE SEVEN PACKAGES FIRST");
+      showToast(`NO CARGO TO SECURE / COLLECT ALL ${packages.length} PACKAGES FIRST`);
       return;
     }
 
     matchingCargo.forEach(pkg => { pkg.status = "delivered"; });
-    updateHud();
     const deliveryCondition = Math.round(matchingCargo.reduce((sum, pkg) => sum + pkg.condition, 0) / matchingCargo.length);
+    score += matchingCargo.length * 250 + deliveryCondition;
+    updateHud();
     showToast(`SECURE DROP ACCEPTED / ${matchingCargo.length} PACKAGES / ${deliveryCondition}% CONDITION`);
+    playSound("delivery");
 
     if (packages.every(pkg => pkg.status === "delivered")) {
       challengeStatus.textContent = everDetected ? "DROP COMPLETE / RUN COMPROMISED" : "DROP COMPLETE / ESCAPE";
       challengeMessage.textContent = everDetected
         ? "All packages are secured. Reach extraction to finish, but security detection has voided the clean run."
-        : "All packages are secured. Reach the extraction marker without being seen to clear Level 3.";
+        : `All packages are secured. Reach the extraction marker unseen to clear Level ${currentLevel}.`;
       objectiveText.textContent = "ALL PACKAGES SECURED — reach the extraction point and press E";
-      showToast("ALL SEVEN SECURED / REACH EXTRACTION");
+      showToast(`ALL ${packages.length} SECURED / REACH EXTRACTION`);
     } else {
       objectiveText.textContent = `SECURE DROP ${packages.filter(pkg => pkg.status === "delivered").length}/${packages.length} · collect and deliver every package`;
     }
@@ -1333,8 +1489,9 @@
     completed = false;
     missionExpired = false;
     missionFailed = false;
-    timeRemaining = 120;
+    timeRemaining = LEVEL_PRESETS[currentLevel].time;
     missionElapsed = 0;
+    score = 0;
     missionTimer.textContent = formatTime(timeRemaining);
     everDetected = false;
     detectionWarningShown = false;
@@ -1342,7 +1499,7 @@
     laserAlarmSent = false;
     challengeBriefing.classList.remove("is-detected", "is-clear");
     challengeStatus.textContent = "PLAN YOUR ROUTE";
-    challengeMessage.textContent = "Collect seven fragile packages to unlock the secure drop. Time the cycling lasers, then escape unseen.";
+    challengeMessage.textContent = `${LEVEL_PRESETS[currentLevel].description} Collect all ${packages.length} parcels, secure the drop, and escape without detection.`;
     obstacles.forEach(obstacle => {
       if (!obstacle.moving) return;
       obstacle.x = obstacle.baseX;
@@ -1355,7 +1512,8 @@
     alarmSent = false;
     updateHud();
     updateStealthMonitor(false, false, false);
-    objectiveText.textContent = "OBJECTIVE — Collect all seven packages to unlock the secure delivery area";
+    objectiveText.textContent = `OBJECTIVE — Collect all ${packages.length} packages to unlock the secure delivery area`;
+    footstepTimer = 0;
     window.clearTimeout(toastTimer);
     toast.classList.remove("visible");
     toast.textContent = "";
@@ -1370,16 +1528,80 @@
     animationId = window.requestAnimationFrame(frame);
   }
 
+  document.getElementById("start-button").addEventListener("click", () => startLevel(currentLevel));
+  document.getElementById("home-link").addEventListener("click", event => {
+    event.preventDefault();
+    returnToMainMenu();
+  });
+  document.getElementById("open-level-select").addEventListener("click", () => openLevelSelect("start"));
+  document.getElementById("open-level-select-pause").addEventListener("click", () => openLevelSelect("paused"));
+  document.getElementById("levels-back-button").addEventListener("click", () => {
+    gameState = levelSelectReturn;
+    showPanel(levelSelectReturn === "paused" ? pauseScreen : startScreen);
+  });
+  document.querySelectorAll(".level-option").forEach(button => {
+    button.addEventListener("click", () => startLevel(Number(button.dataset.level)));
+  });
+  document.getElementById("open-settings-start").addEventListener("click", () => openSettings("start", "start"));
+  document.getElementById("open-settings-pause").addEventListener("click", () => openSettings("pause", "paused"));
+  document.getElementById("settings-back-button").addEventListener("click", () => {
+    gameState = settingsReturnState;
+    showPanel(settingsReturnPanel === "pause" ? pauseScreen : startScreen);
+  });
+  document.getElementById("resume-button").addEventListener("click", resumeGame);
+  document.getElementById("restart-pause-button").addEventListener("click", restartLevel);
+  document.getElementById("victory-restart-button").addEventListener("click", restartLevel);
+  document.getElementById("gameover-restart-button").addEventListener("click", restartLevel);
+  document.getElementById("victory-levels-button").addEventListener("click", () => openLevelSelect("start"));
+  document.getElementById("gameover-levels-button").addEventListener("click", () => openLevelSelect("start"));
+  document.getElementById("victory-menu-button").addEventListener("click", returnToMainMenu);
+  document.getElementById("gameover-menu-button").addEventListener("click", returnToMainMenu);
+  document.getElementById("pause-button").addEventListener("click", pauseGame);
+  resetButton.addEventListener("click", restartLevel);
+
+  musicToggle.addEventListener("click", () => {
+    musicEnabled = !musicEnabled;
+    musicToggle.setAttribute("aria-pressed", String(musicEnabled));
+    musicToggle.textContent = musicEnabled ? "ON" : "OFF";
+    if (musicEnabled) startAmbientMusic();
+    else updateAudioVolumes();
+  });
+  sfxToggle.addEventListener("click", () => {
+    sfxEnabled = !sfxEnabled;
+    sfxToggle.setAttribute("aria-pressed", String(sfxEnabled));
+    sfxToggle.textContent = sfxEnabled ? "ON" : "OFF";
+    if (sfxEnabled) initializeAudio();
+    updateAudioVolumes();
+  });
+  musicVolume.addEventListener("input", () => {
+    musicLevel = Number(musicVolume.value) / 100;
+    musicVolume.nextElementSibling.textContent = `${musicVolume.value}%`;
+    updateAudioVolumes();
+  });
+  sfxVolume.addEventListener("input", () => {
+    sfxLevel = Number(sfxVolume.value) / 100;
+    sfxVolume.nextElementSibling.textContent = `${sfxVolume.value}%`;
+    updateAudioVolumes();
+  });
+
   window.addEventListener("keydown", event => {
     const key = event.key.toLowerCase();
-    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key) && gameState === "playing") event.preventDefault();
+    if (key === "escape" || key === "p") {
+      if (gameState === "playing") pauseGame();
+      else if (gameState === "paused") resumeGame();
+      else if (gameState === "menu" && settingsScreen.hidden === false) document.getElementById("settings-back-button").click();
+      else if (gameState === "menu" && levelsScreen.hidden === false) document.getElementById("levels-back-button").click();
+      else if (gameState === "victory" || gameState === "gameover") returnToMainMenu();
+      return;
+    }
+    if (gameState !== "playing") return;
     if (key === "e" && !event.repeat) interact();
-    keys.add(key);
+    if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(key)) keys.add(key);
   });
   window.addEventListener("keyup", event => keys.delete(event.key.toLowerCase()));
   window.addEventListener("blur", () => keys.clear());
   window.addEventListener("resize", resizeCanvas);
-  resetButton.addEventListener("click", resetGame);
   updateHud();
   missionTimer.textContent = formatTime(timeRemaining);
   updateStealthMonitor(false, false, false);
@@ -1389,11 +1611,14 @@
     speedValue.textContent = speedControl.value;
   });
 
+  showPanel(startScreen);
   resizeCanvas();
   animationId = window.requestAnimationFrame(frame);
 
   window.addEventListener("pagehide", () => {
     window.cancelAnimationFrame(animationId);
     window.clearTimeout(toastTimer);
+    window.clearInterval(musicInterval);
+    if (audioContext) audioContext.close();
   }, { once: true });
 })();
