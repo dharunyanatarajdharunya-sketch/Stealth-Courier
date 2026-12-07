@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111916">
+    <title>Stealth Courier</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Stealth Courier home">
+          <span class="brand-mark" aria-hidden="true">SC</span>
+          <span class="brand-name">NIGHT<span>SHIFT</span></span>
+        </a>
+        <div class="topbar-meta">
+          <span class="live-indicator"><span></span> LIVE OPERATION</span>
+          <span class="topbar-separator" aria-hidden="true"></span>
+          <span class="shift-label">NIGHT SHIFT <b>·</b> 02:14 AM</span>
+        </div>
+        <div class="rank-chip"><span aria-hidden="true">✦</span> COURIER / 01</div>
+      </header>
+
+      <section class="mission-heading" aria-labelledby="mission-title">
+        <div>
+          <p class="eyebrow">OPERATION 01 <span>—</span> QUIET ROUTE</p>
+          <h1 id="mission-title">Stealth <span>Courier</span></h1>
+          <p class="mission-copy">Make the drop. Keep a low profile. Leave no trace.</p>
+        </div>
+        <div class="mission-stats" aria-label="Mission progress">
+          <div class="stat-card">
+            <span class="stat-label">DELIVERIES</span>
+            <strong id="delivery-count">00 <small>/ 03</small></strong>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">ALERT LEVEL</span>
+            <strong class="alert-level"><span></span> LOW</strong>
+          </div>
+          <button class="reset-button" id="reset-button" type="button" aria-label="Restart mission">↻</button>
+        </div>
+      </section>
+
+      <section class="game-frame" aria-label="Stealth Courier game">
+        <div class="frame-topline">
+          <div class="location-label"><span class="location-dot"></span> EAST DOCKS <span class="slash">/</span> WAREHOUSE DISTRICT</div>
+          <div class="weather-label"><span aria-hidden="true">☾</span> CLEAR NIGHT <span class="slash">·</span> 12°C</div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" aria-label="Top-down warehouse district. Use arrow keys or WASD to move and E to make a delivery.">
+            Your browser does not support the HTML canvas element.
+          </canvas>
+          <div class="canvas-vignette" aria-hidden="true"></div>
+          <div class="toast" id="game-toast" role="status" aria-live="polite"></div>
+          <div class="map-label map-label-nw">NORTH STORAGE <span>01</span></div>
+          <div class="map-label map-label-ne">COLD DEPOT <span>02</span></div>
+          <div class="map-label map-label-sw">FREIGHT OFFICE</div>
+          <div class="map-label map-label-se">LOADING BAY</div>
+          <div class="map-coordinates" aria-hidden="true">GRID E-04 <span>·</span> 40°42' N</div>
+        </div>
+        <div class="frame-footer">
+          <div class="objective"><span class="objective-icon" aria-hidden="true">◎</span><span id="objective-text">OBJECTIVE <b>—</b> Deliver the parcel to a marked drop point</span></div>
+          <div class="controls-hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>MOVE</span><i></i><kbd>E</kbd><span>DELIVER</span></div>
+        </div>
+      </section>
+
+      <footer class="page-footer">
+        <span>STAY IN THE SHADOWS. STICK TO THE ROUTE.</span>
+        <span>ALL DELIVERIES ARE OFF THE RECORD <b>◆</b></span>
+      </footer>
+    </main>
+  </body>
+</html>
