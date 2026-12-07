@@ -17,6 +17,10 @@
   const detectionFill = document.getElementById("detection-fill");
   const detectionLabel = document.getElementById("detection-label");
   const coverStatus = document.getElementById("cover-status");
+  const missionTimer = document.getElementById("mission-timer");
+  const tutorialStepLabel = document.getElementById("tutorial-step-label");
+  const tutorialMessage = document.getElementById("tutorial-message");
+  const tutorialProgress = [...document.querySelectorAll(".tutorial-progress span")];
 
   const WORLD = { width: 1000, height: 562.5 };
   const keys = new Set();
@@ -32,12 +36,9 @@
     { id: "C", x: 565, y: 370, label: "LOADING BAY" }
   ];
   const packages = [
-    { id: "PKG-01", x: 235, y: 304, weight: 1.4, destination: 0, condition: 100, status: "ground" },
-    { id: "PKG-02", x: 500, y: 110, weight: 2.2, destination: 0, condition: 100, status: "ground" },
-    { id: "PKG-03", x: 780, y: 304, weight: 3.1, destination: 1, condition: 100, status: "ground" },
-    { id: "PKG-04", x: 500, y: 430, weight: 1.8, destination: 2, condition: 100, status: "ground" },
-    { id: "PKG-05", x: 390, y: 175, weight: 2.5, destination: 1, condition: 100, status: "ground" },
-    { id: "PKG-06", x: 610, y: 415, weight: 2.8, destination: 2, condition: 100, status: "ground" }
+    { id: "PKG-01", x: 500, y: 430, weight: 1.8, destination: 2, condition: 100, status: "ground" },
+    { id: "PKG-02", x: 235, y: 304, weight: 2.2, destination: 0, condition: 100, status: "ground" },
+    { id: "PKG-03", x: 780, y: 304, weight: 2.5, destination: 1, condition: 100, status: "ground" }
   ];
   const obstacles = [
     { x: 27, y: 269, w: 15, h: 11 },
@@ -47,6 +48,7 @@
   const hidingSpots = [
     { x: 402, y: 240, radius: 19 },
     { x: 594, y: 239, radius: 19 },
+    { x: 365, y: 360, radius: 18 },
     { x: 640, y: 355, radius: 18 }
   ];
   const shadowPatches = [
@@ -62,25 +64,13 @@
   ];
   const guards = [
     {
-      id: "G-01", x: 350, y: 80, radius: 9, angle: 0, speed: 48, range: 170, fov: 1.1, state: "patrol", suspicion: 0,
-      route: [{ x: 350, y: 80 }, { x: 412, y: 80 }, { x: 412, y: 214 }, { x: 350, y: 214 }],
-      routeIndex: 1, lastSeen: { x: 350, y: 80 }, searchTimer: 0, seesPlayer: false
-    },
-    {
-      id: "G-02", x: 105, y: 300, radius: 9, angle: 0, speed: 53, range: 175, fov: 1.15, state: "patrol", suspicion: 0,
-      route: [{ x: 105, y: 300 }, { x: 300, y: 300 }, { x: 300, y: 339 }, { x: 105, y: 339 }],
-      routeIndex: 1, lastSeen: { x: 105, y: 300 }, searchTimer: 0, seesPlayer: false
-    },
-    {
-      id: "G-03", x: 585, y: 397, radius: 9, angle: 0, speed: 47, range: 160, fov: 1.05, state: "patrol", suspicion: 0,
-      route: [{ x: 585, y: 397 }, { x: 640, y: 397 }, { x: 640, y: 505 }, { x: 585, y: 505 }],
-      routeIndex: 1, lastSeen: { x: 585, y: 397 }, searchTimer: 0, seesPlayer: false
+      id: "G-01", x: 350, y: 92, radius: 9, angle: 0, speed: 28, range: 150, fov: 1.05, state: "patrol", suspicion: 0,
+      route: [{ x: 350, y: 92 }, { x: 407, y: 92 }, { x: 407, y: 210 }, { x: 350, y: 210 }],
+      routeIndex: 1, lastSeen: { x: 350, y: 92 }, searchTimer: 0, seesPlayer: false
     }
   ];
   const cameras = [
-    { x: 330, y: 240, baseAngle: 0, angle: 0, sweep: .52, phase: 0, range: 175, fov: Math.PI / 3 },
-    { x: 670, y: 240, baseAngle: Math.PI, angle: Math.PI, sweep: .48, phase: 2, range: 175, fov: Math.PI / 3 },
-    { x: 650, y: 382, baseAngle: Math.PI, angle: Math.PI, sweep: .38, phase: 4, range: 145, fov: Math.PI / 3 }
+    { x: 650, y: 240, baseAngle: Math.PI, angle: Math.PI, sweep: .52, phase: 0, range: 165, fov: Math.PI / 3 }
   ];
   const player = {
     x: 500, y: 486, radius: 10, speed: Number(speedControl.value),
@@ -94,6 +84,12 @@
   let currentRestrictedArea = "";
   let alertBand = "clear";
   let alarmSent = false;
+  let timeRemaining = 480;
+  let missionExpired = false;
+  let everDetected = false;
+  let tutorialStage = 0;
+  let tutorialDistance = 0;
+  let tutorialHideTime = 0;
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -130,6 +126,36 @@
     cargoConditionLabel.classList.toggle("is-damaged", averageCondition < 45);
     cargoConditionLabel.querySelector("b").textContent = `${averageCondition}% ${conditionText}`;
     packageTracker.textContent = `GROUND ${String(groundCount).padStart(2, "0")} · CARRY ${String(carried.length).padStart(2, "0")} · DELIVERED ${String(deliveredCount).padStart(2, "0")}`;
+  }
+
+  const tutorialSteps = [
+    { label: "MOVE", message: "Move with WASD or arrow keys. Reach the highlighted parcel to begin." },
+    { label: "COLLECT", message: "Walk up to the highlighted parcel and press E to collect it." },
+    { label: "AVOID", message: "The guard and camera scan the warehouse. Stop in the pulsing HIDE spot to break their sight." },
+    { label: "COLLECT ALL", message: "Good hiding. Collect the other two parcels; watch their destination zones." },
+    { label: "DELIVER", message: "Press E inside each matching zone (A, B, or C) to complete the level." }
+  ];
+
+  function setTutorialStage(stage) {
+    tutorialStage = stage;
+    if (stage >= tutorialSteps.length) {
+      tutorialStepLabel.textContent = "TRAINING COMPLETE";
+      tutorialMessage.textContent = "Level clear. Your clean-run reward is shown on screen.";
+      tutorialProgress.forEach(progress => progress.classList.add("active"));
+      return;
+    }
+
+    const step = tutorialSteps[stage];
+    tutorialStepLabel.textContent = `STEP ${stage + 1} / ${tutorialSteps.length} · ${step.label}`;
+    tutorialMessage.textContent = step.message;
+    tutorialProgress.forEach((progress, index) => progress.classList.toggle("active", index <= stage));
+  }
+
+  function formatTime(seconds) {
+    const wholeSeconds = Math.ceil(seconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const remainder = wholeSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
   }
 
   function drawGround() {
@@ -280,8 +306,9 @@
       shadow.addColorStop(1, "rgba(7, 12, 8, 0)");
       ctx.fillStyle = shadow;
       ctx.fillRect(spot.x - spot.radius - 5, spot.y - spot.radius - 5, (spot.radius + 5) * 2, (spot.radius + 5) * 2);
-      ctx.strokeStyle = "rgba(173, 205, 143, .38)";
-      ctx.lineWidth = 1;
+      const trainingTarget = tutorialStage === 2 && index === 0;
+      ctx.strokeStyle = trainingTarget ? "rgba(195, 250, 119, .9)" : "rgba(173, 205, 143, .38)";
+      ctx.lineWidth = trainingTarget ? 1.8 : 1;
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
       ctx.arc(spot.x, spot.y, spot.radius, 0, Math.PI * 2);
@@ -418,26 +445,27 @@
 
   function drawPackagePickup(pkg, index) {
     if (pkg.status !== "ground") return;
+    const trainingTarget = (tutorialStage <= 1 && pkg === packages[0]) || (tutorialStage === 3);
     const pulse = 0.7 + Math.sin(performance.now() / 280 + index) * 0.15;
     ctx.save();
     ctx.globalAlpha = pulse;
-    ctx.strokeStyle = "#f1bd76";
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = trainingTarget ? "#c3fa77" : "#f1bd76";
+    ctx.lineWidth = trainingTarget ? 1.8 : 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
-    ctx.arc(pkg.x, pkg.y, 14, 0, Math.PI * 2);
+    ctx.arc(pkg.x, pkg.y, trainingTarget ? 17 : 14, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     drawParcel(pkg.x, pkg.y, 11);
     ctx.restore();
 
     ctx.fillStyle = "rgba(12, 18, 13, .78)";
-    roundedRect(pkg.x - 34, pkg.y - 27, 68, 11, 2);
+    roundedRect(pkg.x - 40, pkg.y - 27, 80, 11, 2);
     ctx.fill();
-    ctx.fillStyle = "#e2d0b1";
+    ctx.fillStyle = trainingTarget ? "#dfffaf" : "#e2d0b1";
     ctx.font = "6px 'DM Mono', monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`${pkg.id.slice(-2)} / ${pkg.weight.toFixed(1)}KG`, pkg.x, pkg.y - 19);
+    ctx.fillText(`${pkg.id.slice(-2)} · ${pkg.weight.toFixed(1)}KG · Z${deliveryZones[pkg.destination].id}`, pkg.x, pkg.y - 19);
     ctx.textAlign = "left";
 
     if (Math.hypot(player.x - pkg.x, player.y - pkg.y) < 48) {
@@ -648,6 +676,7 @@
     cameras.forEach(camera => {
       strongestSight = Math.max(strongestSight, visibilityFactor(camera));
     });
+    if (strongestSight > 0 || restricted) everDetected = true;
 
     const detectorGain = strongestSight > 0 ? (18 + strongestSight * 54) * delta : -20 * delta;
     const restrictedGain = restricted && !hidden ? 8 * delta : 0;
@@ -772,7 +801,18 @@
   }
 
   function update(delta) {
-    if (completed) return;
+    if (completed || missionExpired) return;
+    timeRemaining = Math.max(0, timeRemaining - delta);
+    const timerText = formatTime(timeRemaining);
+    if (missionTimer.textContent !== timerText) missionTimer.textContent = timerText;
+    if (timeRemaining <= 0) {
+      missionExpired = true;
+      tutorialStepLabel.textContent = "TIME UP";
+      tutorialMessage.textContent = "Training time is up. Restart Level 1 to try again.";
+      showToast("TRAINING TIME UP / RESTART LEVEL 1", 0);
+      return;
+    }
+
     player.impactCooldown = Math.max(0, player.impactCooldown - delta);
     player.captureCooldown = Math.max(0, player.captureCooldown - delta);
     let dx = 0;
@@ -819,7 +859,20 @@
       player.facing = Math.atan2(dy || player.vy, dx || player.vx) + Math.PI / 2;
     }
     player.moving = Math.hypot(player.x - oldX, player.y - oldY) > 0.03;
-    if (player.moving) player.walkTime += delta;
+    if (player.moving) {
+      player.walkTime += delta;
+      if (tutorialStage === 0) {
+        tutorialDistance += Math.hypot(player.x - oldX, player.y - oldY);
+        if (tutorialDistance >= 42) setTutorialStage(1);
+      }
+    }
+    if (tutorialStage === 2) {
+      tutorialHideTime = isPlayerHidden() ? tutorialHideTime + delta : 0;
+      if (tutorialHideTime >= 1) {
+        setTutorialStage(3);
+        if (packages.every(pkg => pkg.status !== "ground")) setTutorialStage(4);
+      }
+    }
     updateSecurity(delta);
     updateGuards(delta);
   }
@@ -834,6 +887,10 @@
   }
 
   function interact() {
+    if (missionExpired) {
+      showToast("TRAINING TIME UP / RESTART LEVEL 1", 0);
+      return;
+    }
     if (completed) {
       resetGame();
       return;
@@ -845,6 +902,12 @@
       updateHud();
       objectiveText.textContent = `${pickup.id} collected · deliver to zone ${deliveryZones[pickup.destination].id}`;
       showToast(`PICKED UP ${pickup.id} / ${pickup.weight.toFixed(1)} KG / ZONE ${deliveryZones[pickup.destination].id}`);
+      if (tutorialStage === 1 && pickup === packages[0]) {
+        setTutorialStage(2);
+        tutorialHideTime = 0;
+      } else if (tutorialStage === 3 && packages.every(pkg => pkg.status !== "ground")) {
+        setTutorialStage(4);
+      }
       draw();
       return;
     }
@@ -871,7 +934,13 @@
     if (packages.every(pkg => pkg.status === "delivered")) {
       completed = true;
       objectiveText.textContent = "LEVEL COMPLETE — every package delivered";
-      showToast("LEVEL COMPLETE / ALL PACKAGES DELIVERED", 0);
+      setTutorialStage(tutorialSteps.length);
+      const reward = everDetected ? 100 : 500;
+      const result = everDetected ? "TRAINING CLEAR / +100 COURIER XP" : "PERFECT STEALTH / +500 COURIER XP";
+      tutorialMessage.textContent = everDetected
+        ? `All packages delivered. Training reward: ${reward} Courier XP.`
+        : `Undetected delivery! Perfect stealth reward: ${reward} Courier XP.`;
+      showToast(`${result} / ALL PACKAGES DELIVERED`, 0);
     } else {
       objectiveText.textContent = `${packages.length - packages.filter(pkg => pkg.status === "delivered").length} packages left · collect and deliver all marked cargo`;
     }
@@ -879,6 +948,7 @@
   }
 
   function resetGame() {
+    keys.clear();
     player.x = 500;
     player.y = 486;
     player.facing = 0;
@@ -905,6 +975,13 @@
       guard.seesPlayer = false;
     });
     completed = false;
+    missionExpired = false;
+    timeRemaining = 480;
+    missionTimer.textContent = formatTime(timeRemaining);
+    everDetected = false;
+    tutorialDistance = 0;
+    tutorialHideTime = 0;
+    setTutorialStage(0);
     detectionLevel = 0;
     currentRestrictedArea = "";
     alertBand = "clear";
@@ -912,7 +989,9 @@
     updateHud();
     updateStealthMonitor(false, false, false);
     objectiveText.textContent = "OBJECTIVE — Collect packages and deliver them to their marked zones";
+    window.clearTimeout(toastTimer);
     toast.classList.remove("visible");
+    toast.textContent = "";
     draw();
   }
 
@@ -935,6 +1014,8 @@
   window.addEventListener("resize", resizeCanvas);
   resetButton.addEventListener("click", resetGame);
   updateHud();
+  setTutorialStage(0);
+  missionTimer.textContent = formatTime(timeRemaining);
   updateStealthMonitor(false, false, false);
   speedControl.addEventListener("input", () => {
     player.speed = Number(speedControl.value);

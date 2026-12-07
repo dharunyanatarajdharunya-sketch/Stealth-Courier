@@ -198,6 +198,26 @@ h1 span { color: var(--lime); }
 .slash { color: #526055; }
 .weather-label { color: #839087; }
 .weather-label > span:first-child { margin-right: 5px; color: #c4cfbd; }
+.timer-label { color: #8c9a8b; }
+.timer-label strong { margin-left: 4px; color: var(--lime); font: 500 10px var(--mono); letter-spacing: .5px; }
+
+.training-guide {
+  position: relative;
+  min-height: 65px;
+  padding: 10px 15px 11px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(195, 250, 119, .045), rgba(195, 250, 119, .012));
+}
+
+.training-guide-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.training-level, #tutorial-step-label { color: #94a192; font: 8px var(--mono); letter-spacing: .75px; }
+.training-level { color: var(--lime); }
+.training-level b { color: #657365; font-weight: 400; }
+#tutorial-step-label { color: #aab8a7; }
+#tutorial-message { margin: 5px 0 0; color: #d3ddd1; font-size: 11px; line-height: 1.35; }
+.tutorial-progress { position: absolute; right: 15px; bottom: 0; left: 15px; display: flex; gap: 4px; }
+.tutorial-progress span { height: 2px; flex: 1; background: rgba(215, 228, 210, .12); }
+.tutorial-progress span.active { background: var(--lime); }
 
 .canvas-wrap {
   position: relative;
@@ -350,6 +370,11 @@ kbd {
   .frame-topline { min-height: 34px; padding: 0 10px; font-size: 7px; }
   .location-label { gap: 6px; }
   .weather-label { font-size: 7px; }
+  .timer-label strong { font-size: 8px; }
+  .training-guide { min-height: 61px; padding: 9px 10px 10px; }
+  .training-level, #tutorial-step-label { font-size: 7px; }
+  #tutorial-message { font-size: 10px; }
+  .tutorial-progress { right: 10px; left: 10px; }
   .frame-footer { min-height: 42px; padding: 0 10px; gap: 8px; }
   .objective { gap: 5px; font-size: 8px; letter-spacing: 0; }
   .footer-tools { gap: 8px; }

@@ -25,14 +25,14 @@
 
       <section class="mission-heading" aria-labelledby="mission-title">
         <div>
-          <p class="eyebrow">OPERATION 01 <span>—</span> QUIET ROUTE</p>
+          <p class="eyebrow">LEVEL 1 <span>—</span> COURIER TRAINING</p>
           <h1 id="mission-title">Stealth <span>Courier</span></h1>
-          <p class="mission-copy">Collect the parcels. Avoid patrols, hide in shadows, and deliver quietly.</p>
+          <p class="mission-copy">Learn the route, keep your cargo safe, and earn a clean-run bonus.</p>
         </div>
         <div class="mission-stats" aria-label="Mission progress">
           <div class="stat-card">
             <span class="stat-label">PACKAGES DELIVERED</span>
-            <strong id="delivery-count">00 <small>/ 06</small></strong>
+            <strong id="delivery-count">00 <small>/ 03</small></strong>
           </div>
           <div class="stat-card">
             <span class="stat-label">CARGO LOAD</span>
@@ -46,10 +46,20 @@
       <section class="game-frame" aria-label="Stealth Courier game">
         <div class="frame-topline">
           <div class="location-label"><span class="location-dot"></span> EAST DOCKS <span class="slash">/</span> WAREHOUSE DISTRICT</div>
-          <div class="weather-label"><span aria-hidden="true">☾</span> CLEAR NIGHT <span class="slash">·</span> 12°C</div>
+          <div class="weather-label"><span aria-hidden="true">☾</span> CLEAR NIGHT <span class="slash">·</span> <span class="timer-label">TIME <strong id="mission-timer">08:00</strong></span></div>
+        </div>
+        <div class="training-guide" aria-live="polite">
+          <div class="training-guide-heading">
+            <span class="training-level">LEVEL 1 <b>/</b> COURIER TRAINING</span>
+            <span id="tutorial-step-label">STEP 1 / 5 · MOVE</span>
+          </div>
+          <p id="tutorial-message">Move with WASD or arrow keys. Reach the highlighted parcel to begin.</p>
+          <div class="tutorial-progress" aria-hidden="true">
+            <span class="active"></span><span></span><span></span><span></span><span></span>
+          </div>
         </div>
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Top-down warehouse district with patrol guards and security cameras. Use arrow keys or WASD to move, stay still in marked hiding spots, and press E to collect or deliver parcels.">
+          <canvas id="game-canvas" aria-label="Level 1 courier training warehouse. Use WASD or arrow keys to move, E to collect and deliver three parcels, and stay still in marked hiding spots to avoid the guard and security camera.">
             Your browser does not support the HTML canvas element.
           </canvas>
           <div class="canvas-vignette" aria-hidden="true"></div>
