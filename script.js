@@ -146,8 +146,14 @@
       obstacles: cloneData([obstacles[0], obstacles[1], obstacles[3]]),
       hidingSpots: [{ x: 402, y: 240, radius: 19 }, { x: 594, y: 239, radius: 19 }, { x: 365, y: 360, radius: 18 }, { x: 640, y: 355, radius: 18 }],
       restrictedAreas: [],
-      guards: cloneData([guards[0]]),
-      cameras: cloneData([cameras[0]]),
+      guards: cloneData([{
+        ...guards[0],
+        speed: 28,
+        range: 130,
+        fov: .9,
+        route: [{ x: 350, y: 92 }, { x: 407, y: 92 }, { x: 407, y: 180 }, { x: 350, y: 180 }]
+      }]),
+      cameras: cloneData([{ ...cameras[0], range: 125, fov: .7, sweep: .25 }]),
       lasers: []
     },
     2: {
