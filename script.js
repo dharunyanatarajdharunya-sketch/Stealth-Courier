@@ -9,6 +9,9 @@
   const resetButton = document.getElementById("reset-button");
   const speedControl = document.getElementById("speed-control");
   const speedValue = document.getElementById("speed-value");
+  const cargoWeightLabel = document.getElementById("cargo-weight");
+  const cargoConditionLabel = document.getElementById("cargo-condition");
+  const packageTracker = document.getElementById("package-tracker");
 
   const WORLD = { width: 1000, height: 562.5 };
   const keys = new Set();
@@ -18,10 +21,18 @@
     { x: 52, y: 382, w: 296, h: 142, name: "FREIGHT OFFICE", number: "", color: "#3b493d" },
     { x: 652, y: 382, w: 296, h: 142, name: "LOADING BAY", number: "", color: "#414b3f" }
   ];
-  const drops = [
-    { x: 375, y: 300, label: "NORTH STORAGE", delivered: false },
-    { x: 625, y: 300, label: "COLD DEPOT", delivered: false },
-    { x: 565, y: 370, label: "LOADING BAY", delivered: false }
+  const deliveryZones = [
+    { id: "A", x: 375, y: 300, label: "NORTH STORAGE" },
+    { id: "B", x: 625, y: 300, label: "COLD DEPOT" },
+    { id: "C", x: 565, y: 370, label: "LOADING BAY" }
+  ];
+  const packages = [
+    { id: "PKG-01", x: 235, y: 304, weight: 1.4, destination: 0, condition: 100, status: "ground" },
+    { id: "PKG-02", x: 500, y: 110, weight: 2.2, destination: 0, condition: 100, status: "ground" },
+    { id: "PKG-03", x: 780, y: 304, weight: 3.1, destination: 1, condition: 100, status: "ground" },
+    { id: "PKG-04", x: 500, y: 430, weight: 1.8, destination: 2, condition: 100, status: "ground" },
+    { id: "PKG-05", x: 390, y: 175, weight: 2.5, destination: 1, condition: 100, status: "ground" },
+    { id: "PKG-06", x: 610, y: 415, weight: 2.8, destination: 2, condition: 100, status: "ground" }
   ];
   const obstacles = [
     { x: 27, y: 269, w: 15, h: 11 },
@@ -30,7 +41,7 @@
   ];
   const player = {
     x: 500, y: 486, radius: 10, speed: Number(speedControl.value),
-    facing: 0, walkTime: 0, moving: false, parcels: drops.length, vx: 0, vy: 0
+    facing: 0, walkTime: 0, moving: false, vx: 0, vy: 0, impactCooldown: 0
   };
   let lastTime = 0;
   let toastTimer;
@@ -49,6 +60,29 @@
   function roundedRect(x, y, width, height, radius) {
     ctx.beginPath();
     ctx.roundRect(x, y, width, height, radius);
+  }
+
+  function getCarriedPackages() {
+    return packages.filter(pkg => pkg.status === "carried");
+  }
+
+  function getCargoWeight() {
+    return getCarriedPackages().reduce((total, pkg) => total + pkg.weight, 0);
+  }
+
+  function updateHud() {
+    const deliveredCount = packages.filter(pkg => pkg.status === "delivered").length;
+    const groundCount = packages.filter(pkg => pkg.status === "ground").length;
+    const carried = getCarriedPackages();
+    const averageCondition = Math.round(packages.reduce((total, pkg) => total + pkg.condition, 0) / packages.length);
+    const conditionText = averageCondition >= 95 ? "INTACT" : averageCondition >= 75 ? "GOOD" : averageCondition >= 45 ? "SCUFFED" : "DAMAGED";
+
+    deliveryCount.innerHTML = `${String(deliveredCount).padStart(2, "0")} <small>/ ${String(packages.length).padStart(2, "0")}</small>`;
+    cargoWeightLabel.textContent = getCargoWeight().toFixed(1);
+    cargoConditionLabel.classList.toggle("is-worn", averageCondition < 95 && averageCondition >= 45);
+    cargoConditionLabel.classList.toggle("is-damaged", averageCondition < 45);
+    cargoConditionLabel.querySelector("b").textContent = `${averageCondition}% ${conditionText}`;
+    packageTracker.textContent = `GROUND ${String(groundCount).padStart(2, "0")} · CARRY ${String(carried.length).padStart(2, "0")} · DELIVERED ${String(deliveredCount).padStart(2, "0")}`;
   }
 
   function drawGround() {
@@ -166,39 +200,84 @@
     }
   }
 
-  function drawDrop(drop, index) {
-    const active = !drop.delivered;
+  function drawDeliveryZone(zone, index) {
+    const assigned = packages.filter(pkg => pkg.destination === index);
+    const deliveredCount = assigned.filter(pkg => pkg.status === "delivered").length;
+    const active = deliveredCount < assigned.length;
     const pulse = 0.5 + Math.sin(performance.now() / 360 + index) * 0.14;
     ctx.save();
     ctx.globalAlpha = active ? pulse : .2;
-    ctx.strokeStyle = drop.delivered ? "#788774" : "#c3fa77";
+    ctx.strokeStyle = active ? "#c3fa77" : "#788774";
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.arc(drop.x, drop.y, 22, 0, Math.PI * 2);
+    ctx.arc(zone.x, zone.y, 22, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.beginPath();
-    ctx.arc(drop.x, drop.y, 10, 0, Math.PI * 2);
-    ctx.fillStyle = drop.delivered ? "rgba(131, 150, 121, .35)" : "rgba(195, 250, 119, .14)";
+    ctx.arc(zone.x, zone.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = active ? "rgba(195, 250, 119, .14)" : "rgba(131, 150, 121, .35)";
     ctx.fill();
-    ctx.strokeStyle = drop.delivered ? "#879681" : "#d9ff9d";
+    ctx.strokeStyle = active ? "#d9ff9d" : "#879681";
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(drop.x, drop.y, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = drop.delivered ? "#9aa794" : "#e6ffc4";
+    ctx.arc(zone.x, zone.y, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = active ? "#e6ffc4" : "#9aa794";
     ctx.fill();
     ctx.restore();
 
-    if (active && Math.hypot(player.x - drop.x, player.y - drop.y) < 52) {
+    ctx.fillStyle = active ? "rgba(211, 231, 195, .76)" : "rgba(151, 164, 146, .52)";
+    ctx.font = "7px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`ZONE ${zone.id}  ${deliveredCount}/${assigned.length}`, zone.x, zone.y + 35);
+    ctx.textAlign = "left";
+
+    if (Math.hypot(player.x - zone.x, player.y - zone.y) < 52) {
+      const matching = packages.filter(pkg => pkg.status === "carried" && pkg.destination === index).length;
       ctx.fillStyle = "rgba(10, 16, 11, .88)";
-      roundedRect(drop.x - 49, drop.y - 47, 98, 17, 3);
+      roundedRect(zone.x - 62, zone.y - 47, 124, 17, 3);
       ctx.fill();
       ctx.fillStyle = "#d4f7a4";
       ctx.font = "8px 'DM Mono', monospace";
       ctx.textAlign = "center";
-      ctx.fillText("E  /  MAKE DROP", drop.x, drop.y - 35);
+      ctx.fillText(matching ? `E / DELIVER ${matching}` : `ZONE ${zone.id} / NO MATCHING CARGO`, zone.x, zone.y - 35);
+      ctx.textAlign = "left";
+    }
+  }
+
+  function drawPackagePickup(pkg, index) {
+    if (pkg.status !== "ground") return;
+    const pulse = 0.7 + Math.sin(performance.now() / 280 + index) * 0.15;
+    ctx.save();
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = "#f1bd76";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.arc(pkg.x, pkg.y, 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawParcel(pkg.x, pkg.y, 11);
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(12, 18, 13, .78)";
+    roundedRect(pkg.x - 34, pkg.y - 27, 68, 11, 2);
+    ctx.fill();
+    ctx.fillStyle = "#e2d0b1";
+    ctx.font = "6px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`${pkg.id.slice(-2)} / ${pkg.weight.toFixed(1)}KG`, pkg.x, pkg.y - 19);
+    ctx.textAlign = "left";
+
+    if (Math.hypot(player.x - pkg.x, player.y - pkg.y) < 48) {
+      ctx.fillStyle = "rgba(10, 16, 11, .9)";
+      roundedRect(pkg.x - 43, pkg.y - 45, 86, 13, 3);
+      ctx.fill();
+      ctx.fillStyle = "#f6d29a";
+      ctx.font = "7px 'DM Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`E / PICK UP ${pkg.id}`, pkg.x, pkg.y - 36);
       ctx.textAlign = "left";
     }
   }
@@ -217,6 +296,7 @@
 
   function drawCourier() {
     const { x, y } = player;
+    const carriedPackages = getCarriedPackages();
     const stride = player.moving ? Math.sin(player.walkTime * 13) : 0;
     const bounce = player.moving ? Math.abs(Math.sin(player.walkTime * 13)) * 1.2 : 0;
 
@@ -230,15 +310,17 @@
     ctx.fillStyle = shadow;
     ctx.fillRect(-21, -12, 42, 38);
 
-    if (player.parcels > 0) {
+    if (carriedPackages.length > 0) {
       const packBob = player.moving ? Math.sin(player.walkTime * 13 + .7) * 1.5 : Math.sin(player.walkTime * 2) * .5;
       ctx.fillStyle = "#344537";
       ctx.beginPath();
       ctx.ellipse(0, 5 + packBob, 8, 9, 0, 0, Math.PI * 2);
       ctx.fill();
-      drawParcel(0, 5 + packBob, 9);
-      if (player.parcels > 1) drawParcel(-5, 1 + packBob, 6);
-      if (player.parcels > 2) drawParcel(5, 1 + packBob, 6);
+      carriedPackages.slice(0, 6).forEach((pkg, index) => {
+        const parcelX = -5 + (index % 3) * 5;
+        const parcelY = 3 + Math.floor(index / 3) * 5 + packBob;
+        drawParcel(parcelX, parcelY, 7);
+      });
     }
 
     ctx.lineCap = "round";
@@ -293,7 +375,8 @@
     drawGround();
     drawScenery();
     buildings.forEach(drawBuilding);
-    drops.forEach(drawDrop);
+    deliveryZones.forEach(drawDeliveryZone);
+    packages.forEach(drawPackagePickup);
     drawCourier();
   }
 
@@ -309,8 +392,23 @@
     return hitsBuilding || hitsObstacle;
   }
 
+  function damageCargo(impactSpeed) {
+    const cargo = getCarriedPackages();
+    if (!cargo.length || impactSpeed < 145 || player.impactCooldown > 0) return;
+
+    const baseDamage = Math.max(1, Math.round((impactSpeed - 125) / 35));
+    cargo.forEach(pkg => {
+      const damage = Math.ceil(baseDamage * (1 + pkg.weight * .05));
+      pkg.condition = Math.max(0, pkg.condition - damage);
+    });
+    player.impactCooldown = .55;
+    updateHud();
+    showToast(`HARD IMPACT / CARGO CONDITION ${cargo.map(pkg => `${pkg.condition}%`).join(" · ")}`);
+  }
+
   function update(delta) {
     if (completed) return;
+    player.impactCooldown = Math.max(0, player.impactCooldown - delta);
     let dx = 0;
     let dy = 0;
     if (keys.has("arrowleft") || keys.has("a")) dx--;
@@ -325,17 +423,31 @@
     }
 
     const blend = 1 - Math.exp(-14 * delta);
-    player.vx += ((dx * player.speed) - player.vx) * blend;
-    player.vy += ((dy * player.speed) - player.vy) * blend;
+    const effectiveSpeed = player.speed / (1 + getCargoWeight() * .04);
+    player.vx += ((dx * effectiveSpeed) - player.vx) * blend;
+    player.vy += ((dy * effectiveSpeed) - player.vy) * blend;
     const oldX = player.x;
     const oldY = player.y;
-    const nextX = Math.max(player.radius + 3, Math.min(WORLD.width - player.radius - 3, player.x + player.vx * delta));
-    const nextY = Math.max(player.radius + 3, Math.min(WORLD.height - player.radius - 3, player.y + player.vy * delta));
+    const impactSpeed = Math.hypot(player.vx, player.vy);
+    const rawX = player.x + player.vx * delta;
+    const rawY = player.y + player.vy * delta;
+    const nextX = Math.max(player.radius + 3, Math.min(WORLD.width - player.radius - 3, rawX));
+    const nextY = Math.max(player.radius + 3, Math.min(WORLD.height - player.radius - 3, rawY));
+    let collided = nextX !== rawX || nextY !== rawY;
 
-    if (isBlocked(nextX, player.y)) player.vx = 0;
-    else player.x = nextX;
-    if (isBlocked(player.x, nextY)) player.vy = 0;
-    else player.y = nextY;
+    if (isBlocked(nextX, player.y)) {
+      player.vx = 0;
+      collided = true;
+    } else {
+      player.x = nextX;
+    }
+    if (isBlocked(player.x, nextY)) {
+      player.vy = 0;
+      collided = true;
+    } else {
+      player.y = nextY;
+    }
+    if (collided) damageCargo(impactSpeed);
 
     if ((dx || dy) && (player.vx || player.vy)) {
       player.facing = Math.atan2(dy || player.vy, dx || player.vx) + Math.PI / 2;
@@ -344,11 +456,13 @@
     if (player.moving) player.walkTime += delta;
   }
 
-  function showToast(message) {
+  function showToast(message, duration = 1800) {
     toast.textContent = message;
     toast.classList.add("visible");
     window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 1500);
+    if (duration > 0) {
+      toastTimer = window.setTimeout(() => toast.classList.remove("visible"), duration);
+    }
   }
 
   function interact() {
@@ -356,23 +470,42 @@
       resetGame();
       return;
     }
-    const target = drops.find(drop => !drop.delivered && Math.hypot(player.x - drop.x, player.y - drop.y) < 36);
-    if (!target) {
-      showToast("NO DROP POINT IN RANGE");
+
+    const pickup = packages.find(pkg => pkg.status === "ground" && Math.hypot(player.x - pkg.x, player.y - pkg.y) < 25);
+    if (pickup) {
+      pickup.status = "carried";
+      updateHud();
+      objectiveText.textContent = `${pickup.id} collected · deliver to zone ${deliveryZones[pickup.destination].id}`;
+      showToast(`PICKED UP ${pickup.id} / ${pickup.weight.toFixed(1)} KG / ZONE ${deliveryZones[pickup.destination].id}`);
+      draw();
       return;
     }
 
-    target.delivered = true;
-    player.parcels = Math.max(0, player.parcels - 1);
-    const count = drops.filter(drop => drop.delivered).length;
-    deliveryCount.innerHTML = `${String(count).padStart(2, "0")} <small>/ 03</small>`;
-    if (count === drops.length) {
+    const zoneIndex = deliveryZones.findIndex(zone => Math.hypot(player.x - zone.x, player.y - zone.y) < 36);
+    if (zoneIndex < 0) {
+      showToast("MOVE CLOSE TO A PACKAGE OR DELIVERY ZONE");
+      return;
+    }
+
+    const cargo = getCarriedPackages();
+    const matchingCargo = cargo.filter(pkg => pkg.destination === zoneIndex);
+    if (!matchingCargo.length) {
+      const neededZones = [...new Set(cargo.map(pkg => deliveryZones[pkg.destination].id))];
+      showToast(cargo.length ? `WRONG ZONE / CARGO DESTINATION: ${neededZones.join(", ")}` : "NO CARGO TO DELIVER / COLLECT A PACKAGE FIRST");
+      return;
+    }
+
+    matchingCargo.forEach(pkg => { pkg.status = "delivered"; });
+    updateHud();
+    const deliveryCondition = Math.round(matchingCargo.reduce((sum, pkg) => sum + pkg.condition, 0) / matchingCargo.length);
+    showToast(`DELIVERY ACCEPTED / ${matchingCargo.length} PACKAGE${matchingCargo.length === 1 ? "" : "S"} / ${deliveryCondition}% CONDITION`);
+
+    if (packages.every(pkg => pkg.status === "delivered")) {
       completed = true;
-      objectiveText.innerHTML = "MISSION COMPLETE <b>—</b> All parcels delivered. Clean getaway.";
-      showToast("ALL DROPS COMPLETE  /  CLEAN GETAWAY");
+      objectiveText.textContent = "LEVEL COMPLETE — every package delivered";
+      showToast("LEVEL COMPLETE / ALL PACKAGES DELIVERED", 0);
     } else {
-      objectiveText.innerHTML = `OBJECTIVE <b>—</b> ${drops.length - count} drop${drops.length - count === 1 ? "" : "s"} remaining. Find the next marker.`;
-      showToast(`PARCEL DELIVERED  /  ${String(count).padStart(2, "0")} OF 03`);
+      objectiveText.textContent = `${packages.length - packages.filter(pkg => pkg.status === "delivered").length} packages left · collect and deliver all marked cargo`;
     }
     draw();
   }
@@ -383,13 +516,16 @@
     player.facing = 0;
     player.walkTime = 0;
     player.moving = false;
-    player.parcels = drops.length;
     player.vx = 0;
     player.vy = 0;
-    drops.forEach(drop => { drop.delivered = false; });
+    player.impactCooldown = 0;
+    packages.forEach(pkg => {
+      pkg.status = "ground";
+      pkg.condition = 100;
+    });
     completed = false;
-    deliveryCount.innerHTML = "00 <small>/ 03</small>";
-    objectiveText.innerHTML = "OBJECTIVE <b>—</b> Deliver the parcel to a marked drop point";
+    updateHud();
+    objectiveText.textContent = "OBJECTIVE — Collect packages and deliver them to their marked zones";
     toast.classList.remove("visible");
     draw();
   }
@@ -412,6 +548,7 @@
   window.addEventListener("blur", () => keys.clear());
   window.addEventListener("resize", resizeCanvas);
   resetButton.addEventListener("click", resetGame);
+  updateHud();
   speedControl.addEventListener("input", () => {
     player.speed = Number(speedControl.value);
     speedValue.value = speedControl.value;

@@ -155,8 +155,10 @@ h1 span { color: var(--lime); }
 
 .stat-card strong { font: 600 17px "Space Grotesk", sans-serif; }
 .stat-card strong small { color: #879287; font: 11px var(--mono); }
-.stat-card .alert-level { display: flex; align-items: center; gap: 7px; color: var(--lime); font: 500 11px var(--mono); }
-.alert-level span { width: 6px; height: 6px; border-radius: 50%; background: var(--lime); }
+.cargo-condition { display: flex; align-items: center; gap: 5px; margin-top: 5px; color: var(--lime); font: 8px var(--mono); }
+.cargo-condition i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.cargo-condition.is-worn { color: #f0bf68; }
+.cargo-condition.is-damaged { color: #ed816f; }
 
 .reset-button {
   width: 40px;
@@ -266,7 +268,9 @@ canvas { display: block; width: 100%; height: 100%; }
 
 .frame-footer { min-height: 44px; padding: 0 15px; border-top: 1px solid var(--line); }
 .objective { min-width: 0; flex: 1; display: flex; align-items: center; gap: 9px; color: #aeb8af; }
-.objective > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.objective-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.objective-copy > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.objective-copy small { color: #7e8d80; font: 7px var(--mono); letter-spacing: .45px; }
 .objective-icon { color: var(--lime); font-size: 15px; }
 .objective b { color: #667367; font-weight: 400; }
 .footer-tools { display: flex; align-items: center; gap: 14px; }
@@ -313,7 +317,7 @@ kbd {
   .stat-card { min-width: 78px; padding: 9px 8px; }
   .stat-label { font-size: 7px; }
   .stat-card strong { font-size: 15px; }
-  .stat-card .alert-level { font-size: 9px; }
+  .cargo-condition { font-size: 7px; }
   .reset-button { width: 34px; height: 34px; }
   .canvas-wrap { min-height: 250px; aspect-ratio: 4 / 3; }
   .frame-topline { min-height: 34px; padding: 0 10px; font-size: 7px; }
@@ -344,12 +348,13 @@ kbd {
   .stat-label { font-size: 6px; letter-spacing: .4px; }
   .stat-card strong { font-size: 13px; }
   .stat-card strong small { font-size: 9px; }
-  .stat-card .alert-level { gap: 4px; font-size: 8px; }
+  .cargo-condition { gap: 3px; font-size: 6px; }
   .reset-button { width: 30px; height: 30px; }
   .canvas-wrap { min-height: 235px; }
   .map-label { font-size: 6px; letter-spacing: .5px; }
   .frame-footer { gap: 5px; }
   .objective { font-size: 7px; }
+  .objective-copy small { font-size: 6px; letter-spacing: 0; }
   .footer-tools { gap: 5px; }
   .speed-control { gap: 3px; font-size: 7px; }
   .speed-control input { width: 40px; }
