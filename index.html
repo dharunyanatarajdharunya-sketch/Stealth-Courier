@@ -25,14 +25,14 @@
 
       <section class="mission-heading" aria-labelledby="mission-title">
         <div>
-          <p class="eyebrow">LEVEL 2 <span>—</span> SECURITY CHALLENGE</p>
+          <p class="eyebrow" id="level-eyebrow">LEVEL 3 <span>—</span> IMPOSSIBLE DELIVERY</p>
           <h1 id="mission-title">Stealth <span>Courier</span></h1>
-          <p class="mission-copy">Overlapping patrols. Tight timing. Deliver every parcel unseen.</p>
+          <p class="mission-copy">Seven fragile loads. Five hunters. One clean escape.</p>
         </div>
         <div class="mission-stats" aria-label="Mission progress">
           <div class="stat-card">
             <span class="stat-label">PACKAGES DELIVERED</span>
-            <strong id="delivery-count">00 <small>/ 05</small></strong>
+            <strong id="delivery-count">00 <small>/ 07</small></strong>
           </div>
           <div class="stat-card">
             <span class="stat-label">CARGO LOAD</span>
@@ -43,20 +43,27 @@
         </div>
       </section>
 
+      <section class="mission-hud" aria-label="Mission HUD">
+        <div class="hud-item"><span>CURRENT LEVEL</span><strong id="hud-level">03 / IMPOSSIBLE DELIVERY</strong></div>
+        <div class="hud-item"><span>PACKAGES COLLECTED</span><strong id="collected-count">00 / 07</strong></div>
+        <div class="hud-item"><span>COURIER SCORE</span><strong id="score-count">000000</strong></div>
+        <button class="hud-control" id="pause-button" type="button" aria-label="Pause mission">Ⅱ <span>PAUSE</span></button>
+      </section>
+
       <section class="game-frame" aria-label="Stealth Courier game">
         <div class="frame-topline">
           <div class="location-label"><span class="location-dot"></span> EAST DOCKS <span class="slash">/</span> WAREHOUSE DISTRICT</div>
-          <div class="weather-label"><span aria-hidden="true">☾</span> CLEAR NIGHT <span class="slash">·</span> <span class="timer-label">TIME <strong id="mission-timer">03:00</strong></span></div>
+          <div class="weather-label"><span aria-hidden="true">☾</span> LOCKDOWN <span class="slash">·</span> <span class="timer-label">TIME <strong id="mission-timer">02:00</strong></span></div>
         </div>
         <div class="training-guide challenge-briefing" id="challenge-briefing" aria-live="polite">
           <div class="training-guide-heading">
-            <span class="training-level">LEVEL 2 <b>/</b> SECURITY CHALLENGE</span>
+            <span class="training-level">LEVEL 3 <b>/</b> IMPOSSIBLE DELIVERY</span>
             <span id="challenge-status">PLAN YOUR ROUTE</span>
           </div>
-          <p id="challenge-message">Collect five fragile parcels and deliver them to zones A–C. Avoid every guard and camera; detection voids the clean delivery.</p>
+          <p id="challenge-message">Collect seven fragile packages to unlock the secure drop. Time the cycling lasers, then escape unseen.</p>
         </div>
         <div class="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Level 2 security challenge. Collect and deliver five packages unseen while avoiding three guards, overlapping security cameras, moving obstacles, and restricted areas.">
+          <canvas id="game-canvas" aria-label="Level 3 Impossible Delivery. Collect seven fragile packages, unlock the high-security delivery area, and escape without being detected by five guards, rotating cameras, laser barriers, and moving obstacles.">
             Your browser does not support the HTML canvas element.
           </canvas>
           <div class="canvas-vignette" aria-hidden="true"></div>
@@ -78,8 +85,8 @@
           <div class="objective">
             <span class="objective-icon" aria-hidden="true">◎</span>
             <span class="objective-copy">
-              <span id="objective-text">OBJECTIVE — Collect packages and deliver them to their marked zones</span>
-              <small id="package-tracker">GROUND 05 · CARRY 00 · DELIVERED 00</small>
+              <span id="objective-text">OBJECTIVE — Collect all seven packages to unlock the secure delivery area</span>
+              <small id="package-tracker">GROUND 07 · CARRY 00 · DELIVERED 00</small>
             </span>
           </div>
           <div class="footer-tools">
@@ -88,7 +95,7 @@
               <input id="speed-control" type="range" min="80" max="300" step="5" value="175" aria-label="Courier movement speed">
               <output id="speed-value" for="speed-control">175</output>
             </label>
-            <div class="controls-hint"><kbd>WASD</kbd><span>MOVE</span><i></i><kbd>E</kbd><span>INTERACT</span></div>
+            <div class="controls-hint"><kbd>WASD</kbd><span>MOVE</span><i></i><kbd>E</kbd><span>INTERACT</span><i></i><kbd>ESC</kbd><span>PAUSE</span></div>
           </div>
         </div>
       </section>
@@ -98,5 +105,85 @@
         <span>ALL DELIVERIES ARE OFF THE RECORD <b>◆</b></span>
       </footer>
     </main>
+
+    <div class="game-overlay" id="game-overlay" role="presentation">
+      <section class="menu-panel" id="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
+        <span class="panel-kicker">NIGHTSHIFT COURIER DIVISION <i></i> OPERATION BRIEF</span>
+        <p class="panel-level" id="start-level-name">LEVEL 3 / IMPOSSIBLE DELIVERY</p>
+        <h2 id="start-title">Move unseen.<br><span>Deliver everything.</span></h2>
+        <p class="panel-copy">A high-security warehouse. Fragile cargo. A narrow window to get in and out clean.</p>
+        <div class="panel-actions">
+          <button class="primary-button" id="start-button" type="button">START MISSION <span>→</span></button>
+          <button class="secondary-button" id="open-level-select" type="button">SELECT LEVEL</button>
+          <button class="secondary-button" id="open-settings-start" type="button">SETTINGS</button>
+        </div>
+        <div class="panel-footnote"><kbd>WASD</kbd> MOVE <kbd>E</kbd> INTERACT <kbd>ESC</kbd> PAUSE</div>
+      </section>
+
+      <section class="menu-panel compact-panel" id="pause-screen" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
+        <span class="panel-kicker">OPERATION ON HOLD</span>
+        <h2 id="pause-title">Mission <span>paused.</span></h2>
+        <p class="panel-copy">Take a moment. The countdown and patrols are frozen.</p>
+        <div class="panel-actions">
+          <button class="primary-button" id="resume-button" type="button">RESUME MISSION <span>→</span></button>
+          <button class="secondary-button" id="restart-pause-button" type="button">RESTART LEVEL</button>
+          <button class="secondary-button" id="open-level-select-pause" type="button">SELECT LEVEL</button>
+          <button class="secondary-button" id="open-settings-pause" type="button">SETTINGS</button>
+        </div>
+      </section>
+
+      <section class="menu-panel levels-panel" id="levels-screen" role="dialog" aria-modal="true" aria-labelledby="levels-title" hidden>
+        <span class="panel-kicker">CHOOSE YOUR OPERATION</span>
+        <h2 id="levels-title">Select <span>level.</span></h2>
+        <div class="level-options">
+          <button class="level-option" type="button" data-level="1">
+            <span class="level-option-number">01</span><span class="level-option-copy"><b>Courier Training</b><small>3 parcels · 1 guard · 08:00</small></span><span class="level-option-arrow">↗</span>
+          </button>
+          <button class="level-option" type="button" data-level="2">
+            <span class="level-option-number">02</span><span class="level-option-copy"><b>Security Challenge</b><small>5 parcels · 3 guards · 03:00</small></span><span class="level-option-arrow">↗</span>
+          </button>
+          <button class="level-option" type="button" data-level="3">
+            <span class="level-option-number">03</span><span class="level-option-copy"><b>Impossible Delivery</b><small>7 parcels · 5 guards · 02:00</small></span><span class="level-option-arrow">↗</span>
+          </button>
+        </div>
+        <button class="secondary-button back-button" id="levels-back-button" type="button">← BACK</button>
+      </section>
+
+      <section class="menu-panel compact-panel" id="settings-screen" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+        <span class="panel-kicker">PREFERENCES</span>
+        <h2 id="settings-title">Game <span>settings.</span></h2>
+        <div class="settings-list">
+          <div class="setting-row"><div><b>Background music</b><small>Procedural ambient soundtrack</small></div><button class="toggle-button" id="music-toggle" type="button" aria-pressed="true">ON</button></div>
+          <label class="setting-volume" for="music-volume"><span>MUSIC VOLUME</span><input id="music-volume" type="range" min="0" max="100" value="28"><output for="music-volume">28%</output></label>
+          <div class="setting-row"><div><b>Sound effects</b><small>Footsteps, alerts, and deliveries</small></div><button class="toggle-button" id="sfx-toggle" type="button" aria-pressed="true">ON</button></div>
+          <label class="setting-volume" for="sfx-volume"><span>EFFECT VOLUME</span><input id="sfx-volume" type="range" min="0" max="100" value="55"><output for="sfx-volume">55%</output></label>
+        </div>
+        <button class="secondary-button back-button" id="settings-back-button" type="button">← BACK</button>
+      </section>
+
+      <section class="menu-panel compact-panel result-panel" id="victory-screen" role="dialog" aria-modal="true" aria-labelledby="victory-title" hidden>
+        <span class="panel-kicker">OPERATION COMPLETE / CLEAN EXTRACTION</span>
+        <h2 id="victory-title">Delivered.<br><span>Disappeared.</span></h2>
+        <p class="panel-copy" id="victory-summary">Every parcel secured. No alarms raised.</p>
+        <div class="result-score"><span>FINAL SCORE</span><strong id="final-score">000000</strong></div>
+        <div class="panel-actions">
+          <button class="primary-button" id="victory-restart-button" type="button">PLAY AGAIN <span>→</span></button>
+          <button class="secondary-button" id="victory-levels-button" type="button">SELECT LEVEL</button>
+          <button class="secondary-button" id="victory-menu-button" type="button">MAIN MENU</button>
+        </div>
+      </section>
+
+      <section class="menu-panel compact-panel result-panel" id="gameover-screen" role="dialog" aria-modal="true" aria-labelledby="gameover-title" hidden>
+        <span class="panel-kicker warning-kicker">OPERATION COMPROMISED</span>
+        <h2 id="gameover-title">Run <span>over.</span></h2>
+        <p class="panel-copy" id="gameover-summary">Security locked down the site.</p>
+        <div class="result-score"><span>FINAL SCORE</span><strong id="failed-score">000000</strong></div>
+        <div class="panel-actions">
+          <button class="primary-button" id="gameover-restart-button" type="button">TRY AGAIN <span>→</span></button>
+          <button class="secondary-button" id="gameover-levels-button" type="button">SELECT LEVEL</button>
+          <button class="secondary-button" id="gameover-menu-button" type="button">MAIN MENU</button>
+        </div>
+      </section>
+    </div>
   </body>
 </html>

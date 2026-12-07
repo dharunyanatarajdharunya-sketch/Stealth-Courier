@@ -21,6 +21,23 @@
   const challengeBriefing = document.getElementById("challenge-briefing");
   const challengeStatus = document.getElementById("challenge-status");
   const challengeMessage = document.getElementById("challenge-message");
+  const levelEyebrow = document.getElementById("level-eyebrow");
+  const hudLevel = document.getElementById("hud-level");
+  const collectedCountLabel = document.getElementById("collected-count");
+  const scoreCountLabel = document.getElementById("score-count");
+  const missionCopy = document.querySelector(".mission-copy");
+  const gameFrame = document.querySelector(".game-frame");
+  const gameOverlay = document.getElementById("game-overlay");
+  const startScreen = document.getElementById("start-screen");
+  const pauseScreen = document.getElementById("pause-screen");
+  const levelsScreen = document.getElementById("levels-screen");
+  const settingsScreen = document.getElementById("settings-screen");
+  const victoryScreen = document.getElementById("victory-screen");
+  const gameoverScreen = document.getElementById("gameover-screen");
+  const musicToggle = document.getElementById("music-toggle");
+  const sfxToggle = document.getElementById("sfx-toggle");
+  const musicVolume = document.getElementById("music-volume");
+  const sfxVolume = document.getElementById("sfx-volume");
 
   const WORLD = { width: 1000, height: 562.5 };
   const keys = new Set();
@@ -31,27 +48,34 @@
     { x: 652, y: 382, w: 296, h: 142, name: "LOADING BAY", number: "", color: "#414b3f" }
   ];
   const deliveryZones = [
-    { id: "A", x: 375, y: 300, label: "NORTH STORAGE" },
-    { id: "B", x: 625, y: 300, label: "COLD DEPOT" },
-    { id: "C", x: 565, y: 370, label: "LOADING BAY" }
+    { id: "SECURE", x: 500, y: 492, label: "HIGH-SECURITY DROP" }
   ];
+  const extractionPoint = { x: 500, y: 540 };
   const packages = [
-    { id: "PKG-01", x: 500, y: 520, weight: 1.8, destination: 2, condition: 100, status: "ground" },
+    { id: "PKG-01", x: 500, y: 420, weight: 1.8, destination: 0, condition: 100, status: "ground" },
     { id: "PKG-02", x: 235, y: 304, weight: 2.2, destination: 0, condition: 100, status: "ground" },
-    { id: "PKG-03", x: 780, y: 360, weight: 2.5, destination: 1, condition: 100, status: "ground" },
+    { id: "PKG-03", x: 780, y: 360, weight: 2.5, destination: 0, condition: 100, status: "ground" },
     { id: "PKG-04", x: 390, y: 235, weight: 2.8, destination: 0, condition: 100, status: "ground" },
-    { id: "PKG-05", x: 640, y: 355, weight: 3.1, destination: 2, condition: 100, status: "ground" }
+    { id: "PKG-05", x: 610, y: 365, weight: 3.1, destination: 0, condition: 100, status: "ground" },
+    { id: "PKG-06", x: 500, y: 132, weight: 2.4, destination: 0, condition: 100, status: "ground" },
+    { id: "PKG-07", x: 540, y: 370, weight: 2.7, destination: 0, condition: 100, status: "ground" }
   ];
   const obstacles = [
     { x: 27, y: 269, w: 15, h: 11 },
     { x: 950, y: 364, w: 15, h: 11 },
     { x: 373, y: 364, w: 15, h: 11 },
-    { x: 390, y: 273, w: 20, h: 15, moving: true, baseX: 390, baseY: 273, axis: "x", amplitude: 48, period: 4.2, phase: 0 },
-    { x: 590, y: 322, w: 20, h: 15, moving: true, baseX: 590, baseY: 322, axis: "y", amplitude: 24, period: 3.1, phase: 1.4 }
+    { x: 390, y: 273, w: 20, h: 15, moving: true, baseX: 390, baseY: 273, axis: "x", amplitude: 48, period: 3.2, phase: 0 },
+    { x: 590, y: 322, w: 20, h: 15, moving: true, baseX: 590, baseY: 322, axis: "y", amplitude: 24, period: 2.6, phase: 1.4 },
+    { x: 472, y: 148, w: 56, h: 14, moving: true, baseX: 472, baseY: 148, axis: "x", amplitude: 31, period: 3.8, phase: 2.1 },
+    { x: 686, y: 274, w: 16, h: 48, moving: true, baseX: 686, baseY: 274, axis: "y", amplitude: 18, period: 2.9, phase: .8 },
+    { x: 358, y: 294, w: 16, h: 24, moving: true, baseX: 358, baseY: 294, axis: "y", amplitude: 25, period: 3.4, phase: 1.7 },
+    { x: 448, y: 281, w: 28, h: 16 },
+    { x: 524, y: 316, w: 30, h: 15 },
+    { x: 488, y: 384, w: 24, h: 18 }
   ];
   const hidingSpots = [
-    { x: 402, y: 240, radius: 19 },
-    { x: 640, y: 355, radius: 18 }
+    { x: 402, y: 240, radius: 16 },
+    { x: 450, y: 540, radius: 15 }
   ];
   const shadowPatches = [
     { x: 330, y: 50, w: 18, h: 182 },
@@ -68,27 +92,89 @@
     {
       id: "G-01", x: 350, y: 92, radius: 9, angle: 0, speed: 32, range: 165, fov: 1.15, state: "patrol", suspicion: 0,
       route: [{ x: 350, y: 92 }, { x: 407, y: 92 }, { x: 407, y: 210 }, { x: 350, y: 210 }],
-      routeIndex: 1, lastSeen: { x: 350, y: 92 }, searchTimer: 0, seesPlayer: false
+      routeIndex: 1, lastSeen: { x: 350, y: 92 }, searchTimer: 0, seesPlayer: false, patrolPause: 0
     },
     {
-      id: "G-02", x: 700, y: 304, radius: 9, angle: Math.PI, speed: 46, range: 185, fov: 1.2, state: "patrol", suspicion: 0,
-      route: [{ x: 700, y: 304 }, { x: 930, y: 304 }],
-      routeIndex: 1, lastSeen: { x: 700, y: 304 }, searchTimer: 0, seesPlayer: false
+      id: "G-02", x: 700, y: 304, radius: 9, angle: Math.PI, speed: 50, range: 205, fov: 1.25, state: "patrol", suspicion: 0,
+      route: [{ x: 700, y: 284 }, { x: 930, y: 284 }, { x: 930, y: 328 }, { x: 700, y: 328 }],
+      routeIndex: 1, lastSeen: { x: 700, y: 304 }, searchTimer: 0, seesPlayer: false, patrolPause: 0
     },
     {
-      id: "G-03", x: 585, y: 398, radius: 9, angle: 0, speed: 39, range: 170, fov: 1.05, state: "patrol", suspicion: 0,
+      id: "G-03", x: 585, y: 398, radius: 9, angle: 0, speed: 47, range: 190, fov: 1.15, state: "patrol", suspicion: 0,
       route: [{ x: 585, y: 398 }, { x: 640, y: 398 }, { x: 640, y: 510 }, { x: 585, y: 510 }],
-      routeIndex: 1, lastSeen: { x: 585, y: 398 }, searchTimer: 0, seesPlayer: false
+      routeIndex: 1, lastSeen: { x: 585, y: 398 }, searchTimer: 0, seesPlayer: false, patrolPause: 0
+    },
+    {
+      id: "G-04", x: 398, y: 268, radius: 9, angle: Math.PI / 2, speed: 42, range: 175, fov: 1.1, state: "patrol", suspicion: 0,
+      route: [{ x: 398, y: 268 }, { x: 422, y: 340 }, { x: 378, y: 340 }, { x: 378, y: 268 }],
+      routeIndex: 1, lastSeen: { x: 398, y: 268 }, searchTimer: 0, seesPlayer: false, patrolPause: 0
+    },
+    {
+      id: "G-05", x: 500, y: 82, radius: 9, angle: Math.PI / 2, speed: 45, range: 185, fov: 1.2, state: "patrol", suspicion: 0,
+      route: [{ x: 500, y: 82 }, { x: 548, y: 175 }, { x: 452, y: 225 }, { x: 500, y: 82 }],
+      routeIndex: 1, lastSeen: { x: 500, y: 82 }, searchTimer: 0, seesPlayer: false, patrolPause: 0
     }
   ];
   const cameras = [
-    { x: 330, y: 240, baseAngle: 0, angle: 0, sweep: .3, phase: 0, range: 220, fov: 1.05 },
-    { x: 670, y: 240, baseAngle: Math.PI, angle: Math.PI, sweep: .3, phase: 1.4, range: 220, fov: 1.05 },
-    { x: 500, y: 64, baseAngle: Math.PI / 2, angle: Math.PI / 2, sweep: .22, phase: 2.2, range: 230, fov: .95 },
-    { x: 650, y: 382, baseAngle: Math.PI, angle: Math.PI, sweep: .38, phase: 3.7, range: 190, fov: 1.05 }
+    { x: 330, y: 240, baseAngle: 0, angle: 0, sweep: .45, speed: 1.1, phase: 0, range: 245, fov: 1.05 },
+    { x: 670, y: 240, baseAngle: Math.PI, angle: Math.PI, sweep: .44, speed: .85, phase: 1.4, range: 245, fov: 1.05 },
+    { x: 500, y: 64, baseAngle: Math.PI / 2, angle: Math.PI / 2, sweep: .34, speed: 1.35, phase: 2.2, range: 250, fov: .95 },
+    { x: 650, y: 382, baseAngle: Math.PI / 2, angle: Math.PI / 2, sweep: .38, speed: 1.05, phase: 3.7, range: 195, fov: 1.05 },
+    { x: 500, y: 352, baseAngle: -Math.PI / 2, angle: -Math.PI / 2, sweep: .58, speed: 1.7, phase: .6, range: 220, fov: .9 },
+    { x: 350, y: 352, baseAngle: 0, angle: 0, sweep: .52, speed: 1.25, phase: 2.9, range: 200, fov: 1.0 }
   ];
+  const laserBarriers = [
+    { x1: 432, y1: 205, x2: 568, y2: 205, phase: 0, period: 3.6, activeTime: 2.5 },
+    { x1: 432, y1: 350, x2: 568, y2: 350, phase: 1.1, period: 4.1, activeTime: 2.9 },
+    { x1: 360, y1: 256, x2: 360, y2: 352, phase: 2.2, period: 3.8, activeTime: 2.6 },
+    { x1: 640, y1: 256, x2: 640, y2: 352, phase: .7, period: 4.4, activeTime: 3.0 },
+    { x1: 432, y1: 460, x2: 568, y2: 460, phase: 1.8, period: 3.4, activeTime: 2.2 }
+  ];
+  const cloneData = value => JSON.parse(JSON.stringify(value));
+  const LEVEL_PRESETS = {
+    1: {
+      name: "Courier Training",
+      description: "Three parcels. One slow guard. Learn the routes and get out clean.",
+      time: 480,
+      packages: [
+        { id: "PKG-01", x: 500, y: 420, weight: 1.4, destination: 0, condition: 100, status: "ground" },
+        { id: "PKG-02", x: 235, y: 304, weight: 1.8, destination: 0, condition: 100, status: "ground" },
+        { id: "PKG-03", x: 780, y: 360, weight: 2.0, destination: 0, condition: 100, status: "ground" }
+      ],
+      obstacles: [obstacles[0], obstacles[1], obstacles[3]],
+      hidingSpots: [{ x: 402, y: 240, radius: 19 }, { x: 594, y: 239, radius: 19 }, { x: 365, y: 360, radius: 18 }, { x: 640, y: 355, radius: 18 }],
+      restrictedAreas: [],
+      guards: [guards[0]],
+      cameras: [cameras[0]],
+      lasers: []
+    },
+    2: {
+      name: "Security Challenge",
+      description: "Five parcels, three guards, overlapping cameras, and active laser lanes.",
+      time: 180,
+      packages: packages.slice(0, 5),
+      obstacles: obstacles.slice(0, 7),
+      hidingSpots: hidingSpots,
+      restrictedAreas: restrictedAreas,
+      guards: guards.slice(0, 3),
+      cameras: cameras.slice(0, 4),
+      lasers: laserBarriers.slice(0, 2)
+    },
+    3: {
+      name: "Impossible Delivery",
+      description: "Seven fragile loads. Five hunters. One clean escape.",
+      time: 120,
+      packages: packages,
+      obstacles: obstacles,
+      hidingSpots: hidingSpots,
+      restrictedAreas: restrictedAreas,
+      guards: guards,
+      cameras: cameras,
+      lasers: laserBarriers
+    }
+  };
   const player = {
-    x: 500, y: 500, radius: 10, speed: Number(speedControl.value),
+    x: 450, y: 540, radius: 10, speed: Number(speedControl.value),
     facing: 0, walkTime: 0, moving: false, vx: 0, vy: 0, impactCooldown: 0, captureCooldown: 0
   };
   let lastTime = 0;
@@ -99,12 +185,33 @@
   let currentRestrictedArea = "";
   let alertBand = "clear";
   let alarmSent = false;
-  let timeRemaining = 180;
+  let timeRemaining = 120;
   let missionElapsed = 0;
   let missionExpired = false;
   let missionFailed = false;
   let everDetected = false;
   let detectionWarningShown = false;
+  let secureAreaUnlocked = false;
+  let laserAlarmSent = false;
+  let currentLevel = 3;
+  let score = 0;
+  let gameState = "start";
+  let levelSelectReturn = "start";
+  let settingsReturnPanel = "start";
+  let settingsReturnState = "start";
+  let musicEnabled = true;
+  let sfxEnabled = true;
+  let musicLevel = Number(musicVolume.value) / 100;
+  let sfxLevel = Number(sfxVolume.value) / 100;
+  let footstepTimer = 0;
+  let audioContext = null;
+  let musicGain = null;
+  let sfxGain = null;
+  let musicOscillator = null;
+  let musicHarmonyOscillator = null;
+  let musicInterval = 0;
+  let musicNoteIndex = 0;
+  let footstepIndex = 0;
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -130,17 +237,86 @@
 
   function updateHud() {
     const deliveredCount = packages.filter(pkg => pkg.status === "delivered").length;
+    const collectedCount = packages.filter(pkg => pkg.status !== "ground").length;
     const groundCount = packages.filter(pkg => pkg.status === "ground").length;
     const carried = getCarriedPackages();
     const averageCondition = Math.round(packages.reduce((total, pkg) => total + pkg.condition, 0) / packages.length);
     const conditionText = averageCondition >= 95 ? "INTACT" : averageCondition >= 75 ? "GOOD" : averageCondition >= 45 ? "SCUFFED" : "DAMAGED";
 
     deliveryCount.innerHTML = `${String(deliveredCount).padStart(2, "0")} <small>/ ${String(packages.length).padStart(2, "0")}</small>`;
+    collectedCountLabel.textContent = `${String(collectedCount).padStart(2, "0")} / ${String(packages.length).padStart(2, "0")}`;
+    scoreCountLabel.textContent = String(score).padStart(6, "0");
+    hudLevel.textContent = `${String(currentLevel).padStart(2, "0")} / ${LEVEL_PRESETS[currentLevel].name.toUpperCase()}`;
     cargoWeightLabel.textContent = getCargoWeight().toFixed(1);
     cargoConditionLabel.classList.toggle("is-worn", averageCondition < 95 && averageCondition >= 45);
     cargoConditionLabel.classList.toggle("is-damaged", averageCondition < 45);
     cargoConditionLabel.querySelector("b").textContent = `${averageCondition}% ${conditionText}`;
     packageTracker.textContent = `GROUND ${String(groundCount).padStart(2, "0")} · CARRY ${String(carried.length).padStart(2, "0")} · DELIVERED ${String(deliveredCount).padStart(2, "0")}`;
+  }
+
+  function replaceArray(target, source) {
+    target.splice(0, target.length, ...cloneData(source));
+  }
+
+  function applyLevel(level) {
+    const preset = LEVEL_PRESETS[level];
+    if (!preset) return false;
+    currentLevel = level;
+    replaceArray(packages, preset.packages);
+    replaceArray(obstacles, preset.obstacles);
+    replaceArray(hidingSpots, preset.hidingSpots);
+    replaceArray(restrictedAreas, preset.restrictedAreas);
+    replaceArray(guards, preset.guards);
+    replaceArray(cameras, preset.cameras);
+    replaceArray(laserBarriers, preset.lasers);
+    timeRemaining = preset.time;
+    missionElapsed = 0;
+    levelEyebrow.textContent = `LEVEL ${currentLevel} — ${preset.name.toUpperCase()}`;
+    document.getElementById("challenge-level").textContent = `LEVEL ${currentLevel} / ${preset.name.toUpperCase()}`;
+    document.getElementById("start-level-name").textContent = `LEVEL ${currentLevel} / ${preset.name.toUpperCase()}`;
+    missionCopy.textContent = preset.description;
+    challengeMessage.textContent = `${preset.description} Collect every parcel, secure the drop, and escape without detection.`;
+    canvas.setAttribute("aria-label", `Level ${currentLevel}: ${preset.name}. Collect every package, deliver them to the high-security drop, and escape without detection.`);
+    return true;
+  }
+
+  function showPanel(panel) {
+    gameOverlay.hidden = false;
+    [startScreen, pauseScreen, levelsScreen, settingsScreen, victoryScreen, gameoverScreen].forEach(screen => {
+      screen.hidden = screen !== panel;
+    });
+    const firstButton = panel.querySelector("button");
+    if (firstButton) firstButton.focus();
+  }
+
+  function hideOverlay() {
+    gameOverlay.hidden = true;
+  }
+
+  function openLevelSelect(returnTo) {
+    levelSelectReturn = returnTo;
+    gameState = "menu";
+    showPanel(levelsScreen);
+  }
+
+  function openSettings(returnPanel, returnState) {
+    settingsReturnPanel = returnPanel;
+    settingsReturnState = returnState;
+    gameState = "menu";
+    showPanel(settingsScreen);
+  }
+
+  function pauseGame() {
+    if (gameState !== "playing") return;
+    gameState = "paused";
+    keys.clear();
+    showPanel(pauseScreen);
+  }
+
+  function resumeGame() {
+    gameState = "playing";
+    hideOverlay();
+    pauseButton.focus();
   }
 
   function formatTime(seconds) {
@@ -282,6 +458,31 @@
     });
   }
 
+  function isLaserActive(laser) {
+    return (missionElapsed + laser.phase) % laser.period < laser.activeTime;
+  }
+
+  function drawLaserBarriers() {
+    laserBarriers.forEach(laser => {
+      const active = isLaserActive(laser);
+      ctx.save();
+      ctx.strokeStyle = active ? "rgba(255, 91, 87, .92)" : "rgba(119, 205, 158, .42)";
+      ctx.shadowColor = active ? "#ff454b" : "#71c78c";
+      ctx.shadowBlur = active ? 12 : 4;
+      ctx.lineWidth = active ? 3 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(laser.x1, laser.y1);
+      ctx.lineTo(laser.x2, laser.y2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = active ? "#ffb0a5" : "#b3e4b7";
+      ctx.font = "6px 'DM Mono', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(active ? "LASER / LIVE" : "LASER / OFF", (laser.x1 + laser.x2) / 2, (laser.y1 + laser.y2) / 2 - 5);
+      ctx.restore();
+    });
+  }
+
   function drawRestrictedAreas() {
     for (const area of restrictedAreas) {
       ctx.save();
@@ -408,11 +609,12 @@
   function drawDeliveryZone(zone, index) {
     const assigned = packages.filter(pkg => pkg.destination === index);
     const deliveredCount = assigned.filter(pkg => pkg.status === "delivered").length;
-    const active = deliveredCount < assigned.length;
+    const active = secureAreaUnlocked && deliveredCount < assigned.length;
+    const collectedCount = packages.filter(pkg => pkg.status !== "ground").length;
     const pulse = 0.5 + Math.sin(performance.now() / 360 + index) * 0.14;
     ctx.save();
     ctx.globalAlpha = active ? pulse : .2;
-    ctx.strokeStyle = active ? "#c3fa77" : "#788774";
+    ctx.strokeStyle = active ? "#c3fa77" : "#e58a70";
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
@@ -421,21 +623,21 @@
     ctx.setLineDash([]);
     ctx.beginPath();
     ctx.arc(zone.x, zone.y, 10, 0, Math.PI * 2);
-    ctx.fillStyle = active ? "rgba(195, 250, 119, .14)" : "rgba(131, 150, 121, .35)";
+    ctx.fillStyle = active ? "rgba(195, 250, 119, .14)" : "rgba(193, 91, 73, .22)";
     ctx.fill();
-    ctx.strokeStyle = active ? "#d9ff9d" : "#879681";
+    ctx.strokeStyle = active ? "#d9ff9d" : "#d08170";
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(zone.x, zone.y, 2.5, 0, Math.PI * 2);
-    ctx.fillStyle = active ? "#e6ffc4" : "#9aa794";
+    ctx.fillStyle = active ? "#e6ffc4" : "#e5a292";
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = active ? "rgba(211, 231, 195, .76)" : "rgba(151, 164, 146, .52)";
+    ctx.fillStyle = active ? "rgba(211, 231, 195, .9)" : "rgba(237, 163, 145, .72)";
     ctx.font = "7px 'DM Mono', monospace";
     ctx.textAlign = "center";
-    ctx.fillText(`ZONE ${zone.id}  ${deliveredCount}/${assigned.length}`, zone.x, zone.y + 35);
+    ctx.fillText(active ? `SECURE DROP ${deliveredCount}/${assigned.length}` : `LOCKED ${collectedCount}/${assigned.length}`, zone.x, zone.y + 44);
     ctx.textAlign = "left";
 
     if (Math.hypot(player.x - zone.x, player.y - zone.y) < 52) {
@@ -443,12 +645,31 @@
       ctx.fillStyle = "rgba(10, 16, 11, .88)";
       roundedRect(zone.x - 62, zone.y - 47, 124, 17, 3);
       ctx.fill();
-      ctx.fillStyle = "#d4f7a4";
+      ctx.fillStyle = active ? "#d4f7a4" : "#f0a08d";
       ctx.font = "8px 'DM Mono', monospace";
       ctx.textAlign = "center";
-      ctx.fillText(matching ? `E / DELIVER ${matching}` : `ZONE ${zone.id} / NO MATCHING CARGO`, zone.x, zone.y - 35);
+      ctx.fillText(!secureAreaUnlocked ? "COLLECT ALL / AREA LOCKED" : matching ? `E / SECURE ${matching}` : "SECURE DROP / NO CARGO", zone.x, zone.y - 35);
       ctx.textAlign = "left";
     }
+  }
+
+  function drawExtractionPoint() {
+    const ready = packages.every(pkg => pkg.status === "delivered");
+    ctx.save();
+    ctx.strokeStyle = ready ? "rgba(195, 250, 119, .9)" : "rgba(131, 150, 121, .35)";
+    ctx.fillStyle = ready ? "rgba(195, 250, 119, .12)" : "rgba(131, 150, 121, .06)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.arc(extractionPoint.x, extractionPoint.y, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = ready ? "#d9ff9d" : "rgba(173, 186, 169, .6)";
+    ctx.font = "7px 'DM Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(ready ? "EXTRACT / E" : "EXTRACT LOCKED", extractionPoint.x, extractionPoint.y - 19);
+    ctx.restore();
   }
 
   function drawPackagePickup(pkg, index) {
@@ -585,7 +806,9 @@
     drawScenery();
     drawMovingObstacles();
     buildings.forEach(drawBuilding);
+    drawLaserBarriers();
     deliveryZones.forEach(drawDeliveryZone);
+    drawExtractionPoint();
     packages.forEach(drawPackagePickup);
     drawCourier();
   }
@@ -646,6 +869,7 @@
     stealthMonitor.classList.remove("is-alert", "is-spotted", "is-suspicious", "is-hidden");
     stealthMonitor.classList.add(`is-${band}`);
     if (hidden) stealthMonitor.classList.add("is-hidden");
+    gameFrame.classList.toggle("is-alert", band === "alert");
     detectionLabel.textContent = band === "alert" ? "FULL ALERT" : band === "spotted" ? "SPOTTED" : band === "suspicious" ? "SUSPICIOUS" : "CLEAR";
     detectionFill.style.width = `${Math.round(detectionLevel)}%`;
     detectionMeter.setAttribute("aria-valuenow", String(Math.round(detectionLevel)));
@@ -664,7 +888,7 @@
 
     const time = missionElapsed;
     cameras.forEach(camera => {
-      camera.angle = camera.baseAngle + Math.sin(time * .65 + camera.phase) * camera.sweep;
+      camera.angle = camera.baseAngle + Math.sin(time * camera.speed + camera.phase) * camera.sweep;
     });
 
     let strongestSight = 0;
@@ -675,10 +899,10 @@
       strongestSight = Math.max(strongestSight, sight);
       totalSight += sight;
       if (guard.seesPlayer) {
-        guard.suspicion = Math.min(100, guard.suspicion + (36 + sight * 76) * delta);
+        guard.suspicion = Math.min(100, guard.suspicion + (55 + sight * 90) * delta);
         guard.lastSeen = { x: player.x, y: player.y };
-        guard.searchTimer = 5;
-        if (guard.suspicion >= 50) guard.state = "chase";
+        guard.searchTimer = 7;
+        if (guard.suspicion >= 35) guard.state = "chase";
       } else if (guard.state !== "chase") {
         guard.suspicion = Math.max(0, guard.suspicion - 12 * delta);
       }
@@ -688,18 +912,10 @@
       strongestSight = Math.max(strongestSight, sight);
       totalSight += sight;
     });
-    if (strongestSight > 0 || restricted) {
-      everDetected = true;
-      if (!detectionWarningShown) {
-        detectionWarningShown = true;
-        challengeBriefing.classList.add("is-detected");
-        challengeStatus.textContent = "DETECTION RECORDED";
-        challengeMessage.textContent = "Security has seen you. Finish the route for practice, then restart to qualify for a clean delivery.";
-      }
-    }
+    if (strongestSight > 0 || restricted) recordDetection();
 
-    const detectorGain = totalSight > 0 ? (38 + totalSight * 64) * delta : -32 * delta;
-    const restrictedGain = restricted && !hidden ? 18 * delta : 0;
+    const detectorGain = totalSight > 0 ? (55 + totalSight * 90) * delta : -28 * delta;
+    const restrictedGain = restricted && !hidden ? 24 * delta : 0;
     detectionLevel = Math.max(0, Math.min(100, detectionLevel + detectorGain + restrictedGain));
 
     if (detectionLevel >= 100 && !alarmSent) {
@@ -716,11 +932,26 @@
     const nextBand = detectionLevel >= 100 ? "alert" : detectionLevel >= 70 ? "spotted" : detectionLevel >= 25 ? "suspicious" : "clear";
     if (nextBand !== alertBand) {
       if (nextBand === "suspicious") showToast("SECURITY SUSPICIOUS / MOVE INTO COVER");
-      if (nextBand === "spotted") showToast("VISION LOCK / BREAK LINE OF SIGHT");
-      if (nextBand === "alert") showToast("ALARM TRIGGERED / GUARDS ARE CLOSING IN");
+      if (nextBand === "spotted") {
+        showToast("VISION LOCK / BREAK LINE OF SIGHT");
+        playSound("warning");
+      }
+      if (nextBand === "alert") {
+        showToast("ALARM TRIGGERED / GUARDS ARE CLOSING IN");
+        playSound("warning");
+      }
       alertBand = nextBand;
     }
     updateStealthMonitor(hidden, shadowed, restricted);
+  }
+
+  function recordDetection() {
+    everDetected = true;
+    if (detectionWarningShown) return;
+    detectionWarningShown = true;
+    challengeBriefing.classList.add("is-detected");
+    challengeStatus.textContent = "DETECTION RECORDED";
+    challengeMessage.textContent = "Security has detected you. Continue to practice, but this run can no longer qualify as a clean escape.";
   }
 
   function updateMovingObstacles() {
@@ -748,8 +979,8 @@
       pkg.x = Math.max(18, Math.min(WORLD.width - 18, caughtAt.x + (index % 3 - 1) * 17));
       pkg.y = Math.max(18, Math.min(WORLD.height - 18, caughtAt.y + (Math.floor(index / 3) - .5) * 17));
     });
-    player.x = 500;
-    player.y = 500;
+    player.x = 450;
+    player.y = 540;
     player.vx = 0;
     player.vy = 0;
     player.captureCooldown = 2.2;
@@ -781,12 +1012,20 @@
 
       let target;
       if (guard.state === "chase") {
+        guard.patrolPause = 0;
         target = guard.seesPlayer ? player : guard.lastSeen;
       } else {
-        target = guard.route[guard.routeIndex];
-        if (Math.hypot(guard.x - target.x, guard.y - target.y) < 7) {
-          guard.routeIndex = (guard.routeIndex + 1) % guard.route.length;
+        if (guard.patrolPause > 0) {
+          guard.patrolPause = Math.max(0, guard.patrolPause - delta);
+          target = guard;
+        } else {
           target = guard.route[guard.routeIndex];
+          if (Math.hypot(guard.x - target.x, guard.y - target.y) < 7) {
+            const choices = guard.route.map((_, index) => index).filter(index => index !== guard.routeIndex);
+            guard.routeIndex = choices[Math.floor(Math.random() * choices.length)];
+            guard.patrolPause = .2 + Math.random() * 1.1;
+            target = guard;
+          }
         }
       }
 
@@ -795,7 +1034,7 @@
       const distance = Math.hypot(dx, dy);
       if (distance > 1) {
         guard.angle = Math.atan2(dy, dx);
-        const speed = guard.state === "chase" ? 94 : guard.speed;
+        const speed = guard.state === "chase" ? 138 : guard.speed;
         const step = Math.min(distance, speed * delta);
         const nextX = guard.x + dx / distance * step;
         const nextY = guard.y + dy / distance * step;
@@ -821,6 +1060,39 @@
     return hitsBuilding || hitsObstacle;
   }
 
+  function pointSegmentDistance(px, py, ax, ay, bx, by) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    const progress = lengthSquared ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared)) : 0;
+    return Math.hypot(px - (ax + progress * dx), py - (ay + progress * dy));
+  }
+
+  function segmentsIntersect(ax, ay, bx, by, cx, cy, dx, dy) {
+    const orientation = (px, py, qx, qy, rx, ry) => (qy - py) * (rx - qx) - (qx - px) * (ry - qy);
+    const onSegment = (px, py, qx, qy, rx, ry) =>
+      qx <= Math.max(px, rx) && qx >= Math.min(px, rx) &&
+      qy <= Math.max(py, ry) && qy >= Math.min(py, ry);
+    const first = orientation(ax, ay, bx, by, cx, cy);
+    const second = orientation(ax, ay, bx, by, dx, dy);
+    const third = orientation(cx, cy, dx, dy, ax, ay);
+    const fourth = orientation(cx, cy, dx, dy, bx, by);
+    if (((first > 0 && second < 0) || (first < 0 && second > 0)) &&
+        ((third > 0 && fourth < 0) || (third < 0 && fourth > 0))) return true;
+    return (first === 0 && onSegment(ax, ay, cx, cy, bx, by)) ||
+      (second === 0 && onSegment(ax, ay, dx, dy, bx, by)) ||
+      (third === 0 && onSegment(cx, cy, ax, ay, dx, dy)) ||
+      (fourth === 0 && onSegment(cx, cy, bx, by, dx, dy));
+  }
+
+  function activeLaserContact(fromX, fromY, toX, toY) {
+    return laserBarriers.find(laser => isLaserActive(laser) && (
+      segmentsIntersect(fromX, fromY, toX, toY, laser.x1, laser.y1, laser.x2, laser.y2) ||
+      pointSegmentDistance(fromX, fromY, laser.x1, laser.y1, laser.x2, laser.y2) <= player.radius + 2 ||
+      pointSegmentDistance(toX, toY, laser.x1, laser.y1, laser.x2, laser.y2) <= player.radius + 2
+    ));
+  }
+
   function damageCargo(impactSpeed) {
     const cargo = getCarriedPackages();
     if (!cargo.length || impactSpeed < 145 || player.impactCooldown > 0) return;
@@ -836,7 +1108,7 @@
   }
 
   function update(delta) {
-    if (completed || missionExpired || missionFailed) return;
+    if (gameState !== "playing" || completed || missionExpired || missionFailed) return;
     timeRemaining = Math.max(0, timeRemaining - delta);
     const timerText = formatTime(timeRemaining);
     if (missionTimer.textContent !== timerText) missionTimer.textContent = timerText;
@@ -844,8 +1116,10 @@
       missionExpired = true;
       missionFailed = true;
       challengeStatus.textContent = "TIME EXPIRED";
-      challengeMessage.textContent = "The security window closed. Restart Level 2 and plan a faster route.";
-      showToast("COUNTDOWN EXPIRED / RESTART LEVEL 2", 0);
+      challengeMessage.textContent = "Lockdown sealed the site. Restart Level 3 and find a faster, undetected route.";
+      showToast("COUNTDOWN EXPIRED / RESTART LEVEL 3", 0);
+      playSound("failure");
+      showGameOver("The countdown expired and lockdown sealed the site.");
       return;
     }
 
@@ -879,16 +1153,38 @@
     const nextY = Math.max(player.radius + 3, Math.min(WORLD.height - player.radius - 3, rawY));
     let collided = nextX !== rawX || nextY !== rawY;
 
-    if (isBlocked(nextX, player.y)) {
+    const laserHit = activeLaserContact(oldX, oldY, nextX, nextY);
+    if (laserHit) {
+      player.vx = 0;
+      player.vy = 0;
+      collided = true;
+      recordDetection();
+      detectionLevel = 100;
+      alarmSent = true;
+      guards.forEach(guard => {
+        guard.state = "chase";
+        guard.lastSeen = { x: player.x, y: player.y };
+        guard.searchTimer = 7;
+      });
+      if (!laserAlarmSent) showToast("LASER TRIP / FULL SECURITY ALERT");
+      laserAlarmSent = true;
+    } else {
+      laserAlarmSent = false;
+    }
+
+    if (laserHit) {
+      player.vx = 0;
+      player.vy = 0;
+    } else if (isBlocked(nextX, player.y)) {
       player.vx = 0;
       collided = true;
     } else {
       player.x = nextX;
     }
-    if (isBlocked(player.x, nextY)) {
+    if (!laserHit && isBlocked(player.x, nextY)) {
       player.vy = 0;
       collided = true;
-    } else {
+    } else if (!laserHit) {
       player.y = nextY;
     }
     if (collided) damageCargo(impactSpeed);
@@ -897,7 +1193,16 @@
       player.facing = Math.atan2(dy || player.vy, dx || player.vx) + Math.PI / 2;
     }
     player.moving = Math.hypot(player.x - oldX, player.y - oldY) > 0.03;
-    if (player.moving) player.walkTime += delta;
+    if (player.moving) {
+      player.walkTime += delta;
+      footstepTimer += delta;
+      if (footstepTimer >= .34) {
+        footstepTimer = 0;
+        playSound("footstep");
+      }
+    } else {
+      footstepTimer = 0;
+    }
     updateSecurity(delta);
     updateGuards(delta);
   }
@@ -913,7 +1218,7 @@
 
   function interact() {
     if (missionExpired || missionFailed) {
-      showToast("CHALLENGE FAILED / RESTART LEVEL 2", 0);
+      showToast("CHALLENGE FAILED / RESTART LEVEL 3", 0);
       return;
     }
     if (completed) {
@@ -921,61 +1226,86 @@
       return;
     }
 
+    if (packages.every(pkg => pkg.status === "delivered") &&
+        Math.hypot(player.x - extractionPoint.x, player.y - extractionPoint.y) < 30) {
+      if (everDetected) {
+        missionFailed = true;
+        challengeBriefing.classList.add("is-detected");
+        challengeStatus.textContent = "ESCAPE FAILED / DETECTED";
+        challengeMessage.textContent = "You reached extraction, but security detected you during the run. Restart and complete the entire route unseen.";
+        objectiveText.textContent = "LEVEL 3 FAILED — detection prevents a clean escape";
+        showToast("EXTRACTION REACHED / CLEAN RUN FAILED", 0);
+      } else {
+        completed = true;
+        challengeBriefing.classList.add("is-clear");
+        challengeStatus.textContent = "CLEAN ESCAPE / +1500 XP";
+        challengeMessage.textContent = "All seven packages secured and the site cleared without detection. Reward: +1500 Courier XP.";
+        objectiveText.textContent = "LEVEL 3 CLEAR — all deliveries secured, clean escape confirmed";
+        showToast("IMPOSSIBLE DELIVERY COMPLETE / CLEAN ESCAPE / +1500 XP", 0);
+      }
+      draw();
+      return;
+    }
+
     const pickup = packages.find(pkg => pkg.status === "ground" && Math.hypot(player.x - pkg.x, player.y - pkg.y) < 25);
     if (pickup) {
       pickup.status = "carried";
       updateHud();
-      objectiveText.textContent = `${pickup.id} collected · deliver to zone ${deliveryZones[pickup.destination].id}`;
-      showToast(`PICKED UP ${pickup.id} / ${pickup.weight.toFixed(1)} KG / ZONE ${deliveryZones[pickup.destination].id}`);
+      objectiveText.textContent = `${pickup.id} collected · ${packages.filter(pkg => pkg.status !== "ground").length}/${packages.length} secured`;
+      showToast(`PICKED UP ${pickup.id} / ${pickup.weight.toFixed(1)} KG`);
+      if (!secureAreaUnlocked && packages.every(pkg => pkg.status !== "ground")) {
+        secureAreaUnlocked = true;
+        challengeStatus.textContent = "SECURE AREA UNLOCKED";
+        challengeMessage.textContent = everDetected
+          ? "All seven packages collected. The high-security drop is open, but detection has already voided the clean run."
+          : "All seven packages collected. The high-security drop is open; deliver the full load, then reach extraction.";
+        objectiveText.textContent = "HIGH-SECURITY DROP UNLOCKED — bring all seven packages to the marked zone";
+        showToast("ALL SEVEN PACKAGES COLLECTED / HIGH-SECURITY DROP UNLOCKED");
+      }
       draw();
       return;
     }
 
     const zoneIndex = deliveryZones.findIndex(zone => Math.hypot(player.x - zone.x, player.y - zone.y) < 36);
     if (zoneIndex < 0) {
-      showToast("MOVE CLOSE TO A PACKAGE OR DELIVERY ZONE");
+      showToast("MOVE CLOSE TO A PACKAGE OR THE SECURE DROP");
+      return;
+    }
+
+    if (!secureAreaUnlocked) {
+      showToast(`HIGH-SECURITY DROP LOCKED / COLLECT ALL ${packages.length} PACKAGES`);
       return;
     }
 
     const cargo = getCarriedPackages();
     const matchingCargo = cargo.filter(pkg => pkg.destination === zoneIndex);
     if (!matchingCargo.length) {
-      const neededZones = [...new Set(cargo.map(pkg => deliveryZones[pkg.destination].id))];
-      showToast(cargo.length ? `WRONG ZONE / CARGO DESTINATION: ${neededZones.join(", ")}` : "NO CARGO TO DELIVER / COLLECT A PACKAGE FIRST");
+      showToast("NO CARGO TO SECURE / COLLECT THE SEVEN PACKAGES FIRST");
       return;
     }
 
     matchingCargo.forEach(pkg => { pkg.status = "delivered"; });
     updateHud();
     const deliveryCondition = Math.round(matchingCargo.reduce((sum, pkg) => sum + pkg.condition, 0) / matchingCargo.length);
-    showToast(`DELIVERY ACCEPTED / ${matchingCargo.length} PACKAGE${matchingCargo.length === 1 ? "" : "S"} / ${deliveryCondition}% CONDITION`);
+    showToast(`SECURE DROP ACCEPTED / ${matchingCargo.length} PACKAGES / ${deliveryCondition}% CONDITION`);
 
     if (packages.every(pkg => pkg.status === "delivered")) {
-      if (everDetected) {
-        missionFailed = true;
-        challengeBriefing.classList.add("is-detected");
-        challengeStatus.textContent = "CLEAN RUN FAILED";
-        challengeMessage.textContent = "All five parcels were delivered, but security detected you. Restart and complete every drop unseen.";
-        objectiveText.textContent = "CHALLENGE FAILED — security detection voided the clean delivery";
-        showToast("DELIVERIES COMPLETE / DETECTION RECORDED / CHALLENGE FAILED", 0);
-      } else {
-        completed = true;
-        challengeBriefing.classList.add("is-clear");
-        challengeStatus.textContent = "CLEAN DELIVERY / +1000 XP";
-        challengeMessage.textContent = "Perfect route. All five packages delivered without detection. Reward: +1000 Courier XP.";
-        objectiveText.textContent = "LEVEL 2 CLEAR — all packages delivered undetected";
-        showToast("LEVEL 2 CLEAR / PERFECT STEALTH / +1000 COURIER XP", 0);
-      }
+      challengeStatus.textContent = everDetected ? "DROP COMPLETE / RUN COMPROMISED" : "DROP COMPLETE / ESCAPE";
+      challengeMessage.textContent = everDetected
+        ? "All packages are secured. Reach extraction to finish, but security detection has voided the clean run."
+        : "All packages are secured. Reach the extraction marker without being seen to clear Level 3.";
+      objectiveText.textContent = "ALL PACKAGES SECURED — reach the extraction point and press E";
+      showToast("ALL SEVEN SECURED / REACH EXTRACTION");
     } else {
-      objectiveText.textContent = `${packages.length - packages.filter(pkg => pkg.status === "delivered").length} packages left · collect and deliver all marked cargo`;
+      objectiveText.textContent = `SECURE DROP ${packages.filter(pkg => pkg.status === "delivered").length}/${packages.length} · collect and deliver every package`;
     }
     draw();
   }
 
   function resetGame() {
     keys.clear();
-    player.x = 500;
-    player.y = 486;
+    player.x = 450;
+    player.y = 540;
     player.facing = 0;
     player.walkTime = 0;
     player.moving = false;
@@ -998,18 +1328,21 @@
       guard.lastSeen = { x: start.x, y: start.y };
       guard.searchTimer = 0;
       guard.seesPlayer = false;
+      guard.patrolPause = 0;
     });
     completed = false;
     missionExpired = false;
     missionFailed = false;
-    timeRemaining = 180;
+    timeRemaining = 120;
     missionElapsed = 0;
     missionTimer.textContent = formatTime(timeRemaining);
     everDetected = false;
     detectionWarningShown = false;
+    secureAreaUnlocked = false;
+    laserAlarmSent = false;
     challengeBriefing.classList.remove("is-detected", "is-clear");
     challengeStatus.textContent = "PLAN YOUR ROUTE";
-    challengeMessage.textContent = "Collect five fragile parcels and deliver them to zones A–C. Avoid every guard and camera; detection voids the clean delivery.";
+    challengeMessage.textContent = "Collect seven fragile packages to unlock the secure drop. Time the cycling lasers, then escape unseen.";
     obstacles.forEach(obstacle => {
       if (!obstacle.moving) return;
       obstacle.x = obstacle.baseX;
@@ -1022,7 +1355,7 @@
     alarmSent = false;
     updateHud();
     updateStealthMonitor(false, false, false);
-    objectiveText.textContent = "OBJECTIVE — Collect five packages and deliver them to their marked zones";
+    objectiveText.textContent = "OBJECTIVE — Collect all seven packages to unlock the secure delivery area";
     window.clearTimeout(toastTimer);
     toast.classList.remove("visible");
     toast.textContent = "";
