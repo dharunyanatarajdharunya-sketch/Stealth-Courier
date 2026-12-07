@@ -41,6 +41,7 @@
   const sfxVolume = document.getElementById("sfx-volume");
 
   const WORLD = { width: 1000, height: 562.5 };
+  const PLAYER_COLLISION_RADIUS = 16;
   const keys = new Set();
   const buildings = [
     { x: 52, y: 48, w: 276, h: 184, name: "NORTH STORAGE", number: "01", color: "#39483d" },
@@ -743,9 +744,9 @@
       ctx.beginPath();
       ctx.ellipse(0, 5 + packBob, 8, 9, 0, 0, Math.PI * 2);
       ctx.fill();
-      carriedPackages.slice(0, 6).forEach((pkg, index) => {
+      carriedPackages.forEach((pkg, index) => {
         const parcelX = -5 + (index % 3) * 5;
-        const parcelY = 3 + Math.floor(index / 3) * 5 + packBob;
+        const parcelY = 2 + Math.floor(index / 3) * 4 + packBob;
         drawParcel(parcelX, parcelY, 7);
       });
     }
@@ -913,7 +914,7 @@
       strongestSight = Math.max(strongestSight, sight);
       totalSight += sight;
     });
-    if (strongestSight > 0 || restricted) recordDetection();
+    if (strongestSight > 0 || (restricted && !hidden)) recordDetection();
 
     const detectorGain = totalSight > 0 ? (55 + totalSight * 90) * delta : -28 * delta;
     const restrictedGain = restricted && !hidden ? 24 * delta : 0;
@@ -964,7 +965,7 @@
       const offset = Math.sin(missionElapsed * Math.PI * 2 / obstacle.period + obstacle.phase) * obstacle.amplitude;
       obstacle.x = obstacle.baseX + (obstacle.axis === "x" ? offset : 0);
       obstacle.y = obstacle.baseY + (obstacle.axis === "y" ? offset : 0);
-      if (isBlocked(player.x, player.y, player.radius)) {
+      if (isPlayerBlocked(player.x, player.y)) {
         obstacle.x = previousX;
         obstacle.y = previousY;
       }
@@ -978,8 +979,9 @@
     cargo.forEach((pkg, index) => {
       pkg.status = "ground";
       pkg.condition = Math.max(0, pkg.condition - 15);
-      pkg.x = Math.max(18, Math.min(WORLD.width - 18, caughtAt.x + (index % 3 - 1) * 17));
-      pkg.y = Math.max(18, Math.min(WORLD.height - 18, caughtAt.y + (Math.floor(index / 3) - .5) * 17));
+      const dropPosition = findPackageDropPosition(caughtAt, index, pkg);
+      pkg.x = dropPosition.x;
+      pkg.y = dropPosition.y;
     });
     player.x = 450;
     player.y = 540;
@@ -1044,10 +1046,21 @@
         if (!isBlocked(guard.x, nextY, guard.radius)) guard.y = nextY;
       }
 
-      if (Math.hypot(player.x - guard.x, player.y - guard.y) < player.radius + guard.radius + 2) {
+      if (Math.hypot(player.x - guard.x, player.y - guard.y) < PLAYER_COLLISION_RADIUS + guard.radius + 2) {
         capturePlayer(guard);
       }
     });
+  }
+
+  function circleIntersectsRect(x, y, radius, rect) {
+    const closestX = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+    const closestY = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+    return (x - closestX) ** 2 + (y - closestY) ** 2 < radius ** 2;
+  }
+
+  function isPlayerBlocked(x, y) {
+    return buildings.some(building => circleIntersectsRect(x, y, PLAYER_COLLISION_RADIUS, building)) ||
+      obstacles.some(obstacle => circleIntersectsRect(x, y, PLAYER_COLLISION_RADIUS, obstacle));
   }
 
   function isBlocked(x, y, radius = player.radius) {
@@ -1060,6 +1073,33 @@
       y + radius > oy && y - radius < oy + h
     );
     return hitsBuilding || hitsObstacle;
+  }
+
+  function findPackageDropPosition(origin, packageIndex, droppedPackage) {
+    const occupiedByPackage = (x, y) => packages.some(other =>
+      other !== droppedPackage && other.status === "ground" && Math.hypot(other.x - x, other.y - y) < 16
+    );
+    const angleOffset = packageIndex * Math.PI / 4;
+    for (let radius = 18; radius <= 126; radius += 18) {
+      for (let direction = 0; direction < 8; direction++) {
+        const angle = angleOffset + direction * Math.PI / 4;
+        const x = Math.max(48, Math.min(WORLD.width - 48, origin.x + Math.cos(angle) * radius));
+        const y = Math.max(48, Math.min(WORLD.height - 24, origin.y + Math.sin(angle) * radius));
+        if (!isBlocked(x, y, 7) && !occupiedByPackage(x, y)) {
+          return { x, y };
+        }
+      }
+    }
+
+    for (let y = 48; y <= WORLD.height - 24; y += 18) {
+      for (let x = 48; x <= WORLD.width - 48; x += 18) {
+        if (!isBlocked(x, y, 7) && !packages.some(pkg =>
+          pkg.status === "ground" && Math.hypot(pkg.x - x, pkg.y - y) < 16
+        )) return { x, y };
+      }
+    }
+
+    return { x: 450 + (packageIndex % 3) * 8, y: 540 };
   }
 
   function pointSegmentDistance(px, py, ax, ay, bx, by) {
@@ -1088,10 +1128,11 @@
   }
 
   function activeLaserContact(fromX, fromY, toX, toY) {
+    const clearance = PLAYER_COLLISION_RADIUS + 2;
     return laserBarriers.find(laser => isLaserActive(laser) && (
       segmentsIntersect(fromX, fromY, toX, toY, laser.x1, laser.y1, laser.x2, laser.y2) ||
-      pointSegmentDistance(fromX, fromY, laser.x1, laser.y1, laser.x2, laser.y2) <= player.radius + 2 ||
-      pointSegmentDistance(toX, toY, laser.x1, laser.y1, laser.x2, laser.y2) <= player.radius + 2
+      pointSegmentDistance(fromX, fromY, laser.x1, laser.y1, laser.x2, laser.y2) <= clearance ||
+      pointSegmentDistance(toX, toY, laser.x1, laser.y1, laser.x2, laser.y2) <= clearance
     ));
   }
 
@@ -1151,8 +1192,8 @@
     const impactSpeed = Math.hypot(player.vx, player.vy);
     const rawX = player.x + player.vx * delta;
     const rawY = player.y + player.vy * delta;
-    const nextX = Math.max(player.radius + 3, Math.min(WORLD.width - player.radius - 3, rawX));
-    const nextY = Math.max(player.radius + 3, Math.min(WORLD.height - player.radius - 3, rawY));
+    const nextX = Math.max(PLAYER_COLLISION_RADIUS + 3, Math.min(WORLD.width - PLAYER_COLLISION_RADIUS - 3, rawX));
+    const nextY = Math.max(PLAYER_COLLISION_RADIUS + 3, Math.min(WORLD.height - PLAYER_COLLISION_RADIUS - 3, rawY));
     let collided = nextX !== rawX || nextY !== rawY;
 
     const laserHit = activeLaserContact(oldX, oldY, nextX, nextY);
@@ -1177,13 +1218,13 @@
     if (laserHit) {
       player.vx = 0;
       player.vy = 0;
-    } else if (isBlocked(nextX, player.y)) {
+    } else if (isPlayerBlocked(nextX, player.y)) {
       player.vx = 0;
       collided = true;
     } else {
       player.x = nextX;
     }
-    if (!laserHit && isBlocked(player.x, nextY)) {
+    if (!laserHit && isPlayerBlocked(player.x, nextY)) {
       player.vy = 0;
       collided = true;
     } else if (!laserHit) {
