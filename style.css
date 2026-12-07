@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
-
 :root {
   color-scheme: dark;
   font-family: "DM Sans", sans-serif;
@@ -267,7 +265,8 @@ canvas { display: block; width: 100%; height: 100%; }
 .toast.visible { opacity: 1; transform: translate(-50%, -50%); }
 
 .frame-footer { min-height: 44px; padding: 0 15px; border-top: 1px solid var(--line); }
-.objective { display: flex; align-items: center; gap: 9px; color: #aeb8af; }
+.objective { min-width: 0; flex: 1; display: flex; align-items: center; gap: 9px; color: #aeb8af; }
+.objective > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .objective-icon { color: var(--lime); font-size: 15px; }
 .objective b { color: #667367; font-weight: 400; }
 .footer-tools { display: flex; align-items: center; gap: 14px; }
@@ -286,6 +285,8 @@ kbd {
   background: rgba(255,255,255,.035);
   color: #c1ccc1;
   font: 9px var(--mono);
+  white-space: nowrap;
+  padding: 0 3px;
 }
 .controls-hint > span { margin-left: 3px; letter-spacing: .5px; }
 .controls-hint i { height: 13px; margin: 0 6px; border-left: 1px solid var(--line); }
@@ -352,7 +353,6 @@ kbd {
   .footer-tools { gap: 5px; }
   .speed-control { gap: 3px; font-size: 7px; }
   .speed-control input { width: 40px; }
-  .controls-hint kbd:not(:last-of-type), .controls-hint i { display: none; }
   .controls-hint kbd { min-width: 15px; height: 15px; font-size: 8px; }
   .page-footer { padding-top: 13px; font-size: 6px; }
 }
