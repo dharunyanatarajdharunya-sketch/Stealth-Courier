@@ -658,6 +658,11 @@
       setTimeout(() => this._tone(760, 0.18, "sawtooth", 0.07, 520), 110);
     }
 
+    alarmSiren() {
+      this._tone(620, 0.22, "sawtooth", 0.05, 880);
+      setTimeout(() => this._tone(880, 0.22, "sawtooth", 0.045, 580), 210);
+    }
+
     hurt() {
       this._tone(185, 0.14, "sawtooth", 0.065, 92);
     }
@@ -1013,7 +1018,10 @@
     elapsed: 0,
     globalDetect: 0,
     alertCount: 0,
-    alertState: "stealth", // 'stealth' | 'caution' | 'alert'
+    alertState: "stealth", // 'stealth' (SAFE) | 'caution' (SUSPICIOUS) | 'alert' (DETECTED)
+    alarmActive: false,
+    alarmTimer: 0,
+    alarmSirenTimer: 0,
     wasInAlert: false,
     shake: 0,
     player: null,
@@ -1387,6 +1395,9 @@
     state.globalDetect = 0;
     state.alertCount = 0;
     state.alertState = "stealth";
+    state.alarmActive = false;
+    state.alarmTimer = 0;
+    state.alarmSirenTimer = 0;
     state.wasInAlert = false;
     state.shake = 0;
     state.bumpCooldown = 0;
@@ -1719,6 +1730,18 @@
     if (state.pkgBarTimer > 0) state.pkgBarTimer = Math.max(0, state.pkgBarTimer - dt);
     if (state.dropWarnTimer > 0) state.dropWarnTimer = Math.max(0, state.dropWarnTimer - dt);
     if (state.orderWarnTimer > 0) state.orderWarnTimer = Math.max(0, state.orderWarnTimer - dt);
+
+    if (state.alarmActive && state.phase === "playing") {
+      state.alarmTimer = Math.max(0, state.alarmTimer - dt);
+      state.alarmSirenTimer -= dt;
+      if (state.alarmSirenTimer <= 0) {
+        state.alarmSirenTimer = 0.95;
+        sfx.alarmSiren();
+      }
+      if (state.alarmTimer <= 0 && state.alertState !== "alert") {
+        state.alarmActive = false;
+      }
+    }
 
     for (let i = state.deliveryAnims.length - 1; i >= 0; i--) {
       const anim = state.deliveryAnims[i];
@@ -2109,6 +2132,25 @@
     }
   }
 
+  function triggerWarehouseAlarm(x, y) {
+    const firstTrigger = !state.alarmActive;
+    state.alarmActive = true;
+    state.alarmTimer = 8.0;
+    if (firstTrigger) {
+      state.alarmSirenTimer = 0.05;
+      addFloatingText(x, y - 34, "ALARM TRIGGERED!", "#fca5a5");
+    }
+    // Broadcast player's last known position so all guards converge aggressively
+    for (const g of state.guards) {
+      if (g.mode !== "alert") {
+        g.mode = "investigate";
+        g.investigatePos = { x, y };
+        g.investigateTimer = Math.max(g.investigateTimer, 4.5);
+        g.suspicion = Math.max(g.suspicion, 0.45);
+      }
+    }
+  }
+
   function updateCameras(dt, canDetect) {
     for (const cam of state.cameras) {
       cam.angle = cam.baseAngle + Math.sin(state.time * cam.sweepSpeed + cam.phase) * cam.sweepAmp;
@@ -2129,6 +2171,7 @@
         if (cam.suspicion >= 1) {
           sfx.alert();
           emitNoise(state.player.x, state.player.y, 260, "rgba(239, 68, 68, 0.75)");
+          triggerWarehouseAlarm(state.player.x, state.player.y);
           // Alert nearest guard immediately
           let nearest = null;
           let bestDist = Infinity;
@@ -2174,15 +2217,21 @@
 
   function updateGuards(dt, canDetect) {
     const p = state.player;
+    const isDetected = state.alertState === "alert" || state.alarmActive;
+    const isSuspicious = state.alertState === "caution";
+    const speedMult = isDetected ? 1.35 : isSuspicious ? 1.15 : 1.0;
+    const visionMult = isDetected ? 1.2 : isSuspicious ? 1.08 : 1.0;
+    const detectMult = isDetected ? 1.35 : isSuspicious ? 1.15 : 1.0;
+
     for (const g of state.guards) {
-      const sees = canDetect && canSeePlayer(g.x, g.y, g.angle, g.fov, g.range);
+      const sees = canDetect && canSeePlayer(g.x, g.y, g.angle, g.fov, g.range * visionMult);
 
       if (sees) {
         const dist = Math.hypot(p.x - g.x, p.y - g.y);
-        const proximityBoost = 1 + clamp(1 - dist / g.range, 0, 1) * 1.1;
+        const proximityBoost = 1 + clamp(1 - dist / (g.range * visionMult), 0, 1) * 1.1;
         const shadowMult = p.inShadow ? (p.sneaking ? 0.42 : 0.68) : 1;
         const prevSusp = g.suspicion;
-        g.suspicion = Math.min(1, g.suspicion + dt * g.detectRate * proximityBoost * shadowMult);
+        g.suspicion = Math.min(1, g.suspicion + dt * g.detectRate * detectMult * proximityBoost * shadowMult);
         g.investigatePos = { x: p.x, y: p.y };
         g.investigateTimer = 3.5;
 
@@ -2192,6 +2241,7 @@
         if (g.suspicion >= 1 && g.mode !== "alert") {
           g.mode = "alert";
           sfx.alert();
+          triggerWarehouseAlarm(p.x, p.y);
           damagePlayer(
             GUARD_ALERT_STING,
             `DETECTED! -${GUARD_ALERT_STING} HP`,
@@ -2255,8 +2305,8 @@
         if (dist > 8) {
           const desired = Math.atan2(dy, dx);
           g.angle = rotateToward(g.angle, desired, dt * 6.5);
-          g.x += (dx / dist) * g.chaseSpeed * dt;
-          g.y += (dy / dist) * g.chaseSpeed * dt;
+          g.x += (dx / dist) * g.chaseSpeed * speedMult * dt;
+          g.y += (dy / dist) * g.chaseSpeed * speedMult * dt;
           g.stride += dt * 8.5;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
@@ -2274,8 +2324,8 @@
         if (dist > 18 && g.investigateTimer > 1.2) {
           const desired = Math.atan2(dy, dx);
           g.angle = rotateToward(g.angle, desired, dt * 4.2);
-          g.x += (dx / dist) * g.investigateSpeed * dt;
-          g.y += (dy / dist) * g.investigateSpeed * dt;
+          g.x += (dx / dist) * g.investigateSpeed * speedMult * dt;
+          g.y += (dy / dist) * g.investigateSpeed * speedMult * dt;
           g.stride += dt * 5.8;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
@@ -2301,8 +2351,8 @@
         } else if (dist > 5) {
           const desired = Math.atan2(dy, dx);
           g.angle = rotateToward(g.angle, desired, dt * 4.0);
-          g.x += (dx / dist) * g.patrolSpeed * dt;
-          g.y += (dy / dist) * g.patrolSpeed * dt;
+          g.x += (dx / dist) * g.patrolSpeed * speedMult * dt;
+          g.y += (dy / dist) * g.patrolSpeed * speedMult * dt;
           g.stride += dt * 4.6;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
@@ -2406,10 +2456,10 @@
       hudPillState === "alert"
         ? "DETECTED"
         : hudPillState === "hidden"
-        ? "HIDDEN"
+        ? "SAFE • HIDDEN"
         : hudPillState === "caution"
-        ? "CAUTION"
-        : "STEALTH";
+        ? "SUSPICIOUS"
+        : "SAFE";
 
     const total = state.packages.length;
     const collected = getCollectedPackages().length;
@@ -3731,15 +3781,28 @@
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-    // Warning border when spotted (amber) or detected/taking damage (red)
+    // Warning border when spotted (amber) or detected/alarm active (red)
     if (state.phase === "playing") {
-      if (state.alertState === "alert" || (state.player && state.player.hurtFlash > 0.1)) {
+      if (state.alertState === "alert" || state.alarmActive || (state.player && state.player.hurtFlash > 0.1)) {
         const hurtBoost = state.player ? state.player.hurtFlash * 0.25 : 0;
-        const pulse = 0.24 + 0.14 * Math.sin(state.time * 9) + hurtBoost;
+        const pulse = 0.24 + 0.16 * Math.sin(state.time * 10) + hurtBoost;
         ctx.save();
-        ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(0.75, pulse)})`;
+        ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(0.8, pulse)})`;
         ctx.lineWidth = 16;
         ctx.strokeRect(0, 0, VIEW_W, VIEW_H);
+
+        if (state.alarmActive) {
+          ctx.fillStyle = `rgba(127, 29, 29, ${0.7 + 0.25 * Math.sin(state.time * 10)})`;
+          ctx.strokeStyle = "#fca5a5";
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(VIEW_W / 2 - 96, 12, 192, 22);
+          ctx.strokeRect(VIEW_W / 2 - 96, 12, 192, 22);
+          ctx.font = "800 10.5px ui-monospace, Consolas, monospace";
+          ctx.fillStyle = "#fee2e2";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`ALARM ACTIVE • ${Math.ceil(state.alarmTimer)}s`, VIEW_W / 2, 23);
+        }
         ctx.restore();
       } else if (state.alertState === "caution") {
         const pulse = 0.14 + 0.08 * Math.sin(state.time * 6);
