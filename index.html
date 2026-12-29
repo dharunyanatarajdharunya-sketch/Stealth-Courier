@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stealth Courier — Warehouse Infiltration</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top HUD Bar -->
+    <header class="hud-bar" aria-label="Game status bar">
+      <div class="hud-brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">STEALTH COURIER</span>
+        <span class="brand-sector">DEPOT-04</span>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill" id="alert-pill" data-state="stealth">
+          <span class="pill-indicator"></span>
+          <span id="alert-label">STEALTH</span>
+        </div>
+
+        <div class="stat-meter" aria-label="Detection meter">
+          <span class="meter-label">DETECT</span>
+          <div class="meter-track">
+            <div class="meter-fill" id="detect-fill"></div>
+          </div>
+        </div>
+
+        <div class="stat-item">
+          <span class="stat-label">CARGO</span>
+          <span class="stat-value" id="cargo-status">
+            <span class="cargo-primary">PRIMARY</span>
+            <span class="cargo-bonus" id="bonus-count">+0/2</span>
+          </span>
+        </div>
+
+        <div class="stat-item">
+          <span class="stat-label">TIME</span>
+          <span class="stat-value mono" id="timer-display">00:00</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="mute-btn" class="hud-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
+          SFX: ON
+        </button>
+        <button id="restart-btn" class="hud-btn" type="button" title="Restart run (R)" aria-label="Restart game">
+          RESTART
+        </button>
+      </div>
+    </header>
+
+    <!-- Single-Screen Canvas Stage -->
+    <main class="stage-wrap">
+      <div class="canvas-frame">
+        <canvas id="game-canvas" width="1280" height="720" aria-label="Stealth Courier warehouse game canvas"></canvas>
+
+        <!-- Start Overlay -->
+        <div class="overlay" id="start-overlay">
+          <div class="overlay-card">
+            <div class="card-kicker">NIGHT SHIFT • SECTOR 04</div>
+            <h1 class="card-title">STEALTH COURIER</h1>
+            <p class="card-subtitle">
+              Slip past patrolling guards and sweeping security cameras across the warehouse floor.
+              Deliver the sealed package to the <strong>Drop Zone</strong> on the east bay.
+            </p>
+            <div class="card-legend">
+              <div class="legend-item">
+                <span class="legend-swatch swatch-player"></span>
+                <span>Courier</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-swatch swatch-cover"></span>
+                <span>Cover &amp; Walls</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-swatch swatch-bonus"></span>
+                <span>Bonus Manifest</span>
+              </div>
+              <div class="legend-item">
+                <span class="legend-swatch swatch-drop"></span>
+                <span>Drop Zone</span>
+              </div>
+            </div>
+            <button id="start-btn" class="primary-btn" type="button">PLAY</button>
+            <div class="card-hint">
+              <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+              <span><kbd>Shift</kbd> Sneak</span>
+              <span><kbd>Space</kbd> Dash</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Victory Overlay -->
+        <div class="overlay hidden" id="win-overlay">
+          <div class="overlay-card victory">
+            <div class="card-kicker">DELIVERY CONFIRMED</div>
+            <h2 class="card-title">PACKAGE SECURED</h2>
+            <div class="result-grid">
+              <div class="result-box">
+                <span class="result-label">TIME</span>
+                <span class="result-value mono" id="win-time">00:00</span>
+              </div>
+              <div class="result-box">
+                <span class="result-label">MANIFESTS</span>
+                <span class="result-value mono" id="win-bonus">0 / 2</span>
+              </div>
+              <div class="result-box">
+                <span class="result-label">ALERTS</span>
+                <span class="result-value mono" id="win-alerts">0</span>
+              </div>
+              <div class="result-box grade-box">
+                <span class="result-label">RATING</span>
+                <span class="result-value grade" id="win-grade">S</span>
+              </div>
+            </div>
+            <button id="win-restart-btn" class="primary-btn" type="button">PLAY AGAIN</button>
+          </div>
+        </div>
+
+        <!-- Caught Overlay -->
+        <div class="overlay hidden" id="caught-overlay">
+          <div class="overlay-card danger">
+            <div class="card-kicker">SECURITY BREACH</div>
+            <h2 class="card-title">INTERCEPTED</h2>
+            <p class="card-subtitle" id="caught-reason">
+              You were spotted on the warehouse floor before reaching the delivery bay.
+            </p>
+            <button id="retry-btn" class="primary-btn danger-btn" type="button">RETRY</button>
+            <div class="card-hint">
+              <span>Press <kbd>R</kbd> or <kbd>Enter</kbd> to restart instantly</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Control & Objective Strip -->
+    <footer class="control-bar" aria-label="Controls and objective">
+      <div class="objective-text" id="objective-text">
+        OBJECTIVE: Carry the parcel to the glowing <strong>DROP ZONE</strong> (East Bay).
+      </div>
+      <div class="controls-group">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>SHIFT</kbd> Sneak</span>
+        <span><kbd>SPACE</kbd> Dash</span>
+        <span><kbd>R</kbd> Reset</span>
+        <span><kbd>M</kbd> Mute</span>
+      </div>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,1946 @@
+/* ==========================================================================
+   Stealth Courier — Single-Screen 2D Warehouse Stealth Game
+   Pure HTML5 Canvas + Vanilla JavaScript + Procedural Web Audio
+   ========================================================================== */
+
+(() => {
+  "use strict";
+
+  // Logical coordinate system (16:9, scaled cleanly via CSS + DPR)
+  const WORLD_W = 1280;
+  const WORLD_H = 720;
+  const WALL_T = 28;
+
+  // Player tuning
+  const PLAYER_RADIUS = 14;
+  const WALK_SPEED = 185;
+  const SNEAK_SPEED = 100;
+  const DASH_SPEED = 415;
+  const DASH_DURATION = 0.19;
+  const DASH_COOLDOWN = 1.05;
+
+  // Guard tuning
+  const GUARD_RADIUS = 15;
+  const GUARD_PATROL_SPEED = 78;
+  const GUARD_INVESTIGATE_SPEED = 105;
+  const GUARD_CHASE_SPEED = 162;
+
+  // DOM References
+  const canvas = document.getElementById("game-canvas");
+  const ctx = canvas.getContext("2d");
+
+  const startOverlay = document.getElementById("start-overlay");
+  const winOverlay = document.getElementById("win-overlay");
+  const caughtOverlay = document.getElementById("caught-overlay");
+
+  const startBtn = document.getElementById("start-btn");
+  const winRestartBtn = document.getElementById("win-restart-btn");
+  const retryBtn = document.getElementById("retry-btn");
+  const restartBtn = document.getElementById("restart-btn");
+  const muteBtn = document.getElementById("mute-btn");
+
+  const alertPill = document.getElementById("alert-pill");
+  const alertLabel = document.getElementById("alert-label");
+  const detectFill = document.getElementById("detect-fill");
+  const cargoStatus = document.getElementById("cargo-status");
+  const bonusCountEl = document.getElementById("bonus-count");
+  const timerDisplay = document.getElementById("timer-display");
+  const objectiveText = document.getElementById("objective-text");
+
+  const winTimeEl = document.getElementById("win-time");
+  const winBonusEl = document.getElementById("win-bonus");
+  const winAlertsEl = document.getElementById("win-alerts");
+  const winGradeEl = document.getElementById("win-grade");
+  const caughtReasonEl = document.getElementById("caught-reason");
+
+  // ========================================================================
+  // Warehouse Level Layout (single-screen, multi-route stealth floorplan)
+  // ========================================================================
+
+  const ENTRY_ZONE = { x: 34, y: 286, w: 136, h: 148 };
+  const DROP_ZONE = { x: 1106, y: 296, w: 120, h: 128 };
+  const PLAYER_SPAWN = { x: 96, y: 360 };
+
+  // Painted walkway paths on concrete floor (purely visual navigation guides)
+  const WALKWAYS = [
+    // Main horizontal freight spine
+    { x: 170, y: 324, w: 936, h: 72 },
+    // Entry vertical connector
+    { x: 178, y: 120, w: 50, h: 480 },
+    // West corridor connector
+    { x: 280, y: 74, w: 52, h: 572 },
+    // North wing lane
+    { x: 280, y: 74, w: 690, h: 58 },
+    // South wing lane
+    { x: 280, y: 588, w: 690, h: 58 },
+    // Mid-east vertical connector
+    { x: 786, y: 74, w: 54, h: 572 },
+    // East vault spine
+    { x: 904, y: 178, w: 50, h: 364 },
+    { x: 904, y: 178, w: 264, h: 48 },
+    { x: 904, y: 494, w: 264, h: 48 },
+    // Approach lane directly in front of Drop Zone
+    { x: 1024, y: 178, w: 64, h: 364 },
+  ];
+
+  // Low-light shadow pockets (halves detection fill speed when sneaking/standing inside)
+  const SHADOW_ZONES = [
+    { x: 472, y: 174, w: 142, h: 46 },
+    { x: 472, y: 500, w: 142, h: 46 },
+    { x: 884, y: 278, w: 56, h: 164 },
+    { x: 264, y: 444, w: 64, h: 82 },
+  ];
+
+  // Metal grate acoustic hazards (walking briskly or dashing emits a noise ring)
+  const NOISE_GRATES = [
+    { x: 484, y: 318, w: 122, h: 84 },
+    { x: 696, y: 78, w: 92, h: 54 },
+  ];
+
+  // Structural walls (block movement & vision)
+  const WALLS = [
+    // Perimeter walls
+    { x: 0, y: 0, w: WORLD_W, h: WALL_T, kind: "wall" },
+    { x: 0, y: WORLD_H - WALL_T, w: WORLD_W, h: WALL_T, kind: "wall" },
+    { x: 0, y: 0, w: WALL_T, h: WORLD_H, kind: "wall" },
+    { x: WORLD_W - WALL_T, y: 0, w: WALL_T, h: WORLD_H, kind: "wall" },
+
+    // West entry baffle walls (gaps at y:190..280 and y:440..530)
+    { x: 240, y: WALL_T, w: 24, h: 162, kind: "wall" },
+    { x: 240, y: 280, w: 24, h: 160, kind: "wall" },
+    { x: 240, y: 530, w: 24, h: 162, kind: "wall" },
+
+    // North & South storage partition walls
+    { x: 470, y: 150, w: 210, h: 24, kind: "wall" },
+    { x: 470, y: 546, w: 210, h: 24, kind: "wall" },
+
+    // East vault divider walls (gaps at y:160..256 and y:464..560)
+    { x: 860, y: WALL_T, w: 24, h: 132, kind: "wall" },
+    { x: 860, y: 256, w: 24, h: 208, kind: "wall" },
+    { x: 860, y: 560, w: 24, h: 132, kind: "wall" },
+  ];
+
+  // Solid warehouse obstacles (block movement & line of sight)
+  const OBSTACLES = [
+    // Steel pallet racks
+    { x: 344, y: 92, w: 96, h: 42, kind: "rack", label: "A-1" },
+    { x: 520, y: 248, w: 112, h: 42, kind: "rack", label: "B-2" },
+    { x: 520, y: 430, w: 112, h: 42, kind: "rack", label: "B-4" },
+    { x: 962, y: 92, w: 120, h: 42, kind: "rack", label: "C-1" },
+    { x: 962, y: 586, w: 120, h: 42, kind: "rack", label: "C-3" },
+
+    // Wooden shipping crates (cover islands)
+    { x: 118, y: 126, w: 48, h: 48, kind: "crate" },
+    { x: 118, y: 546, w: 48, h: 48, kind: "crate" },
+    { x: 356, y: 314, w: 50, h: 50, kind: "crate" },
+    { x: 356, y: 370, w: 40, h: 40, kind: "crate" },
+    { x: 716, y: 206, w: 48, h: 48, kind: "crate" },
+    { x: 726, y: 336, w: 48, h: 48, kind: "crate" },
+    { x: 716, y: 466, w: 48, h: 48, kind: "crate" },
+    { x: 970, y: 244, w: 48, h: 48, kind: "crate" },
+    { x: 970, y: 428, w: 48, h: 48, kind: "crate" },
+
+    // Parked industrial forklift (south-west bay)
+    { x: 338, y: 582, w: 78, h: 44, kind: "forklift" },
+  ];
+
+  // Drum clusters (circular collision, do not block full sightline cleanly? Actually we add bounding box for rays or render low drums)
+  const DRUMS = [
+    { x: 560, y: 58, r: 14, color: "#0f766e" },
+    { x: 590, y: 63, r: 14, color: "#b91c1c" },
+    { x: 794, y: 650, r: 14, color: "#b45309" },
+    { x: 826, y: 654, r: 14, color: "#0f766e" },
+    { x: 1190, y: 74, r: 14, color: "#b91c1c" },
+    { x: 1216, y: 98, r: 14, color: "#1d4ed8" },
+    { x: 1190, y: 646, r: 14, color: "#0f766e" },
+    { x: 1216, y: 622, r: 14, color: "#b45309" },
+  ];
+
+  // Combined solid AABBs for collision & raycasting
+  const SOLID_RECTS = [...WALLS, ...OBSTACLES];
+
+  // Precomputed segments for fast 2D raycasting (vision cones clipped accurately by walls & obstacles)
+  const OCCLUDER_SEGMENTS = [];
+  for (const r of SOLID_RECTS) {
+    OCCLUDER_SEGMENTS.push(
+      { x1: r.x, y1: r.y, x2: r.x + r.w, y2: r.y },
+      { x1: r.x + r.w, y1: r.y, x2: r.x + r.w, y2: r.y + r.h },
+      { x1: r.x + r.w, y1: r.y + r.h, x2: r.x, y2: r.y + r.h },
+      { x1: r.x, y1: r.y + r.h, x2: r.x, y2: r.y }
+    );
+  }
+
+  // Optional Bonus Manifest blueprints
+  const BONUS_SPAWNS = [
+    { id: "m1", x: 574, y: 102, label: "M-1" },
+    { id: "m2", x: 574, y: 620, label: "M-2" },
+  ];
+
+  // Guard initial configs
+  const GUARD_CONFIGS = [
+    {
+      name: "North Watch",
+      waypoints: [
+        { x: 468, y: 106 },
+        { x: 794, y: 106 },
+      ],
+      pauseDuration: 1.15,
+      fov: 0.92,
+      range: 205,
+    },
+    {
+      name: "Freight Lane",
+      waypoints: [
+        { x: 462, y: 360 },
+        { x: 678, y: 360 },
+      ],
+      pauseDuration: 1.25,
+      fov: 0.96,
+      range: 195,
+    },
+    {
+      name: "South Bay",
+      waypoints: [
+        { x: 454, y: 616 },
+        { x: 794, y: 616 },
+      ],
+      pauseDuration: 1.15,
+      fov: 0.92,
+      range: 205,
+    },
+    {
+      name: "East Sentry",
+      waypoints: [
+        { x: 1056, y: 198 },
+        { x: 1056, y: 522 },
+      ],
+      pauseDuration: 0.95,
+      fov: 0.98,
+      range: 185,
+    },
+  ];
+
+  // Fixed sweeping security cameras
+  const CAMERA_CONFIGS = [
+    {
+      x: 268,
+      y: 360,
+      baseAngle: 0,
+      sweepAmp: 0.62,
+      sweepSpeed: 0.72,
+      phase: 0,
+      fov: 0.66,
+      range: 235,
+    },
+    {
+      x: 1248,
+      y: 188,
+      baseAngle: Math.PI - 0.34,
+      sweepAmp: 0.46,
+      sweepSpeed: 0.64,
+      phase: 1.4,
+      fov: 0.62,
+      range: 245,
+    },
+  ];
+
+  // ========================================================================
+  // Procedural Audio Engine (Web Audio API — zero external assets)
+  // ========================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+
+    unlock() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+        }
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      return this.muted;
+    }
+
+    _tone(freq, dur, type = "sine", vol = 0.08, endFreq = null) {
+      if (this.muted || !this.ctx || this.ctx.state !== "running") return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
+      }
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+
+    step(loud) {
+      this._tone(loud ? 115 : 85, loud ? 0.07 : 0.05, "triangle", loud ? 0.04 : 0.02, 48);
+    }
+
+    grateStep() {
+      this._tone(520, 0.09, "square", 0.035, 190);
+      this._tone(880, 0.06, "triangle", 0.025, 340);
+    }
+
+    dash() {
+      this._tone(260, 0.14, "sawtooth", 0.035, 90);
+    }
+
+    pickup() {
+      this._tone(587.33, 0.11, "triangle", 0.08);
+      setTimeout(() => this._tone(880, 0.16, "triangle", 0.08), 75);
+    }
+
+    suspicious() {
+      this._tone(340, 0.16, "sine", 0.06, 460);
+    }
+
+    alert() {
+      this._tone(540, 0.12, "sawtooth", 0.07, 740);
+      setTimeout(() => this._tone(760, 0.18, "sawtooth", 0.07, 520), 110);
+    }
+
+    caught() {
+      this._tone(240, 0.25, "sawtooth", 0.09, 110);
+      setTimeout(() => this._tone(160, 0.35, "square", 0.08, 70), 160);
+    }
+
+    delivered() {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((n, i) => {
+        setTimeout(() => this._tone(n, 0.26, "triangle", 0.08), i * 85);
+      });
+    }
+  }
+
+  const sfx = new SoundEngine();
+
+  // ========================================================================
+  // Offscreen Baked Floor Texture (high performance concrete & markings)
+  // ========================================================================
+  const floorCanvas = document.createElement("canvas");
+  floorCanvas.width = WORLD_W;
+  floorCanvas.height = WORLD_H;
+  const fctx = floorCanvas.getContext("2d");
+
+  function bakeWarehouseFloor() {
+    // Base dark industrial concrete
+    const baseGrad = fctx.createLinearGradient(0, 0, WORLD_W, WORLD_H);
+    baseGrad.addColorStop(0, "#1c242f");
+    baseGrad.addColorStop(0.5, "#212a36");
+    baseGrad.addColorStop(1, "#19212c");
+    fctx.fillStyle = baseGrad;
+    fctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Concrete slab joints
+    fctx.strokeStyle = "rgba(8, 12, 18, 0.48)";
+    fctx.lineWidth = 1.5;
+    for (let x = WALL_T; x < WORLD_W - WALL_T; x += 96) {
+      fctx.beginPath();
+      fctx.moveTo(x, WALL_T);
+      fctx.lineTo(x, WORLD_H - WALL_T);
+      fctx.stroke();
+    }
+    for (let y = WALL_T; y < WORLD_H - WALL_T; y += 96) {
+      fctx.beginPath();
+      fctx.moveTo(WALL_T, y);
+      fctx.lineTo(WORLD_W - WALL_T, y);
+      fctx.stroke();
+    }
+
+    // Subtle concrete speckles & surface wear (deterministic pseudo-random)
+    let seed = 4219;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let i = 0; i < 620; i++) {
+      const px = WALL_T + rand() * (WORLD_W - WALL_T * 2);
+      const py = WALL_T + rand() * (WORLD_H - WALL_T * 2);
+      const sz = 1 + rand() * 3.5;
+      fctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.08)";
+      fctx.fillRect(px, py, sz, sz);
+    }
+
+    // Subtle tire scuff arcs near forklift & entry
+    fctx.strokeStyle = "rgba(10, 14, 20, 0.25)";
+    fctx.lineWidth = 5;
+    fctx.beginPath();
+    fctx.arc(360, 520, 95, 0.2, 1.4);
+    fctx.stroke();
+    fctx.beginPath();
+    fctx.arc(360, 520, 76, 0.25, 1.35);
+    fctx.stroke();
+
+    // Oil stain accents near drums
+    for (const d of DRUMS) {
+      const rg = fctx.createRadialGradient(d.x + 6, d.y + 8, 2, d.x + 6, d.y + 8, 26);
+      rg.addColorStop(0, "rgba(7, 10, 14, 0.35)");
+      rg.addColorStop(1, "rgba(7, 10, 14, 0)");
+      fctx.fillStyle = rg;
+      fctx.beginPath();
+      fctx.arc(d.x + 6, d.y + 8, 26, 0, Math.PI * 2);
+      fctx.fill();
+    }
+
+    // Painted warehouse walkways (slightly lighter slate with amber borders)
+    fctx.fillStyle = "#263140";
+    for (const w of WALKWAYS) {
+      fctx.fillRect(w.x, w.y, w.w, w.h);
+    }
+
+    // Subtle amber edge lines on main horizontal spine & wing lanes
+    fctx.strokeStyle = "rgba(245, 158, 11, 0.28)";
+    fctx.lineWidth = 2;
+    for (const w of WALKWAYS) {
+      fctx.strokeRect(w.x + 1, w.y + 1, w.w - 2, w.h - 2);
+    }
+
+    // Center dashed directional guide on main freight spine
+    fctx.save();
+    fctx.setLineDash([16, 14]);
+    fctx.strokeStyle = "rgba(245, 158, 11, 0.34)";
+    fctx.lineWidth = 2.5;
+    fctx.beginPath();
+    fctx.moveTo(190, 360);
+    fctx.lineTo(1090, 360);
+    fctx.stroke();
+    fctx.restore();
+
+    // Stenciled floor arrows guiding from West Bay -> East Drop Zone
+    fctx.fillStyle = "rgba(245, 158, 11, 0.16)";
+    for (const ax of [300, 660, 920]) {
+      drawFloorChevron(fctx, ax, 360, 16);
+    }
+
+    // Stenciled floor labels
+    fctx.save();
+    fctx.font = "700 11px ui-monospace, Consolas, monospace";
+    fctx.fillStyle = "rgba(203, 213, 225, 0.24)";
+    fctx.letterSpacing = "2px";
+    fctx.textAlign = "center";
+    fctx.fillText("NORTH WING • SEC-A", 575, 52);
+    fctx.fillText("MAIN FREIGHT LANE", 620, 314);
+    fctx.fillText("SOUTH BAY • SEC-C", 575, 678);
+    fctx.fillText("EAST VAULT", 1044, 168);
+    fctx.restore();
+
+    // Entry loading bay markings (West)
+    fctx.fillStyle = "rgba(56, 189, 248, 0.08)";
+    fctx.fillRect(ENTRY_ZONE.x, ENTRY_ZONE.y, ENTRY_ZONE.w, ENTRY_ZONE.h);
+    fctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
+    fctx.lineWidth = 2;
+    fctx.setLineDash([8, 6]);
+    fctx.strokeRect(ENTRY_ZONE.x, ENTRY_ZONE.y, ENTRY_ZONE.w, ENTRY_ZONE.h);
+    fctx.setLineDash([]);
+
+    // Roll-up bay shutter on left wall
+    fctx.fillStyle = "#334155";
+    fctx.fillRect(0, 300, WALL_T, 120);
+    fctx.fillStyle = "#475569";
+    for (let sy = 306; sy < 416; sy += 12) {
+      fctx.fillRect(2, sy, WALL_T - 6, 5);
+    }
+    fctx.fillStyle = "rgba(56, 189, 248, 0.65)";
+    fctx.fillRect(WALL_T - 4, 300, 4, 120);
+
+    // Entry label
+    fctx.save();
+    fctx.font = "800 10px ui-monospace, Consolas, monospace";
+    fctx.fillStyle = "rgba(125, 211, 252, 0.58)";
+    fctx.textAlign = "center";
+    fctx.fillText("ENTRY BAY", ENTRY_ZONE.x + ENTRY_ZONE.w / 2, ENTRY_ZONE.y + 18);
+    fctx.restore();
+
+    // Shadow pockets
+    for (const sz of SHADOW_ZONES) {
+      fctx.fillStyle = "rgba(6, 10, 16, 0.46)";
+      fctx.fillRect(sz.x, sz.y, sz.w, sz.h);
+      fctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+      fctx.lineWidth = 1;
+      fctx.setLineDash([4, 5]);
+      fctx.strokeRect(sz.x + 1, sz.y + 1, sz.w - 2, sz.h - 2);
+      fctx.setLineDash([]);
+    }
+
+    // Metal noise grates
+    for (const g of NOISE_GRATES) {
+      fctx.fillStyle = "#1a222c";
+      fctx.fillRect(g.x, g.y, g.w, g.h);
+      fctx.strokeStyle = "#4b5563";
+      fctx.lineWidth = 2;
+      fctx.strokeRect(g.x, g.y, g.w, g.h);
+      fctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      fctx.lineWidth = 1.5;
+      for (let gx = g.x + 10; gx < g.x + g.w - 4; gx += 12) {
+        fctx.beginPath();
+        fctx.moveTo(gx, g.y + 4);
+        fctx.lineTo(gx, g.y + g.h - 4);
+        fctx.stroke();
+      }
+      fctx.strokeStyle = "rgba(245, 158, 11, 0.28)";
+      fctx.lineWidth = 2;
+      fctx.strokeRect(g.x - 1, g.y - 1, g.w + 2, g.h + 2);
+    }
+
+    // Overhead ambient light pools (warm industrial fixtures)
+    const lights = [
+      { x: 140, y: 360, r: 170, c: "rgba(56, 189, 248, 0.08)" },
+      { x: 575, y: 100, r: 175, c: "rgba(251, 191, 36, 0.065)" },
+      { x: 575, y: 360, r: 195, c: "rgba(251, 191, 36, 0.075)" },
+      { x: 575, y: 620, r: 175, c: "rgba(251, 191, 36, 0.065)" },
+      { x: 960, y: 360, r: 170, c: "rgba(251, 191, 36, 0.055)" },
+      { x: 1166, y: 360, r: 185, c: "rgba(16, 185, 129, 0.10)" },
+    ];
+    for (const l of lights) {
+      const lg = fctx.createRadialGradient(l.x, l.y, 12, l.x, l.y, l.r);
+      lg.addColorStop(0, l.c);
+      lg.addColorStop(1, "rgba(0,0,0,0)");
+      fctx.fillStyle = lg;
+      fctx.beginPath();
+      fctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+      fctx.fill();
+    }
+  }
+
+  function drawFloorChevron(context, x, y, size) {
+    context.beginPath();
+    context.moveTo(x - size, y - size * 0.9);
+    context.lineTo(x + size * 0.2, y);
+    context.lineTo(x - size, y + size * 0.9);
+    context.lineTo(x - size * 0.4, y + size * 0.9);
+    context.lineTo(x + size * 0.85, y);
+    context.lineTo(x - size * 0.4, y - size * 0.9);
+    context.closePath();
+    context.fill();
+  }
+
+  bakeWarehouseFloor();
+
+  // ========================================================================
+  // Input State
+  // ========================================================================
+  const keys = new Set();
+  window.addEventListener("keydown", (e) => {
+    const code = e.code;
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(code)) {
+      e.preventDefault();
+    }
+    sfx.unlock();
+
+    if (code === "KeyM") {
+      toggleMute();
+      return;
+    }
+    if (code === "KeyR" && (state.phase === "playing" || state.phase === "caught" || state.phase === "won")) {
+      startGame();
+      return;
+    }
+    if (code === "Enter" || code === "Space") {
+      if (state.phase === "title" || state.phase === "caught" || state.phase === "won") {
+        startGame();
+        return;
+      }
+    }
+    if (code === "Space" && state.phase === "playing") {
+      triggerDash();
+    }
+    keys.add(code);
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  window.addEventListener("blur", () => keys.clear());
+
+  // Buttons
+  startBtn.addEventListener("click", () => {
+    sfx.unlock();
+    startGame();
+  });
+  winRestartBtn.addEventListener("click", () => {
+    sfx.unlock();
+    startGame();
+  });
+  retryBtn.addEventListener("click", () => {
+    sfx.unlock();
+    startGame();
+  });
+  restartBtn.addEventListener("click", () => {
+    sfx.unlock();
+    startGame();
+  });
+  muteBtn.addEventListener("click", () => {
+    sfx.unlock();
+    toggleMute();
+  });
+
+  function toggleMute() {
+    const muted = sfx.toggleMute();
+    muteBtn.textContent = muted ? "SFX: OFF" : "SFX: ON";
+    muteBtn.classList.toggle("muted", muted);
+  }
+
+  // ========================================================================
+  // Game State
+  // ========================================================================
+  const state = {
+    phase: "title", // 'title' | 'playing' | 'won' | 'caught'
+    time: 0,
+    elapsed: 0,
+    globalDetect: 0,
+    alertCount: 0,
+    alertState: "stealth", // 'stealth' | 'caution' | 'alert'
+    wasInAlert: false,
+    shake: 0,
+    player: null,
+    guards: [],
+    cameras: [],
+    manifests: [],
+    ripples: [],
+    particles: [],
+  };
+
+  function createPlayer() {
+    return {
+      x: PLAYER_SPAWN.x,
+      y: PLAYER_SPAWN.y,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      sneaking: false,
+      inShadow: false,
+      onGrate: false,
+      dashTimer: 0,
+      dashCooldown: 0,
+      dashDirX: 1,
+      dashDirY: 0,
+      stride: 0,
+      stepTimer: 0,
+      delivered: false,
+    };
+  }
+
+  function createGuards() {
+    return GUARD_CONFIGS.map((cfg) => {
+      const start = cfg.waypoints[0];
+      const next = cfg.waypoints[1];
+      return {
+        name: cfg.name,
+        x: start.x,
+        y: start.y,
+        angle: Math.atan2(next.y - start.y, next.x - start.x),
+        targetAngle: Math.atan2(next.y - start.y, next.x - start.x),
+        waypoints: cfg.waypoints,
+        wpIndex: 1,
+        pauseTimer: 0,
+        pauseDuration: cfg.pauseDuration,
+        fov: cfg.fov,
+        range: cfg.range,
+        mode: "patrol", // 'patrol' | 'investigate' | 'alert'
+        suspicion: 0,
+        investigatePos: null,
+        investigateTimer: 0,
+        stride: 0,
+        sweepBase: 0,
+        sweepTimer: 0,
+      };
+    });
+  }
+
+  function createCameras() {
+    return CAMERA_CONFIGS.map((cfg) => ({
+      ...cfg,
+      angle: cfg.baseAngle,
+      suspicion: 0,
+      alerted: false,
+    }));
+  }
+
+  function createManifests() {
+    return BONUS_SPAWNS.map((m) => ({ ...m, collected: false }));
+  }
+
+  function resetEntities() {
+    state.elapsed = 0;
+    state.globalDetect = 0;
+    state.alertCount = 0;
+    state.alertState = "stealth";
+    state.wasInAlert = false;
+    state.shake = 0;
+    state.player = createPlayer();
+    state.guards = createGuards();
+    state.cameras = createCameras();
+    state.manifests = createManifests();
+    state.ripples = [];
+    state.particles = [];
+    updateHUD();
+  }
+
+  function startGame() {
+    resetEntities();
+    state.phase = "playing";
+    startOverlay.classList.add("hidden");
+    winOverlay.classList.add("hidden");
+    caughtOverlay.classList.add("hidden");
+    updateHUD();
+  }
+
+  function triggerCaught(reason) {
+    if (state.phase !== "playing") return;
+    state.phase = "caught";
+    state.shake = 10;
+    sfx.caught();
+    caughtReasonEl.textContent = reason;
+    caughtOverlay.classList.remove("hidden");
+    updateHUD();
+  }
+
+  function triggerWin() {
+    if (state.phase !== "playing") return;
+    state.phase = "won";
+    state.player.delivered = true;
+    sfx.delivered();
+
+    // Burst celebration particles inside Drop Zone
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 55 + Math.random() * 140;
+      state.particles.push({
+        x: state.player.x,
+        y: state.player.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.65 + Math.random() * 0.45,
+        maxLife: 1.0,
+        size: 3 + Math.random() * 3,
+        color: i % 2 === 0 ? "#34d399" : "#fcd34d",
+      });
+    }
+
+    const bonus = state.manifests.filter((m) => m.collected).length;
+    let grade = "B";
+    if (state.alertCount === 0 && bonus === 2 && state.elapsed <= 35) grade = "S+";
+    else if (state.alertCount === 0 && bonus >= 1) grade = "S";
+    else if (state.alertCount === 0) grade = "A";
+    else if (state.alertCount <= 1) grade = "B";
+    else grade = "C";
+
+    winTimeEl.textContent = formatTime(state.elapsed);
+    winBonusEl.textContent = `${bonus} / ${state.manifests.length}`;
+    winAlertsEl.textContent = String(state.alertCount);
+    winGradeEl.textContent = grade;
+
+    winOverlay.classList.remove("hidden");
+    updateHUD();
+  }
+
+  function triggerDash() {
+    const p = state.player;
+    if (p.dashCooldown > 0 || p.dashTimer > 0) return;
+
+    let dx = 0;
+    let dy = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) dy -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) dy += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) dx -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) dx += 1;
+
+    if (dx === 0 && dy === 0) {
+      dx = Math.cos(p.angle);
+      dy = Math.sin(p.angle);
+    } else {
+      const len = Math.hypot(dx, dy);
+      dx /= len;
+      dy /= len;
+    }
+
+    p.dashDirX = dx;
+    p.dashDirY = dy;
+    p.angle = Math.atan2(dy, dx);
+    p.dashTimer = DASH_DURATION;
+    p.dashCooldown = DASH_COOLDOWN;
+    sfx.dash();
+
+    emitNoise(p.x, p.y, 128, "rgba(56, 189, 248, 0.55)");
+
+    for (let i = 0; i < 8; i++) {
+      state.particles.push({
+        x: p.x - dx * 8 + (Math.random() - 0.5) * 10,
+        y: p.y - dy * 8 + (Math.random() - 0.5) * 10,
+        vx: -dx * (40 + Math.random() * 60) + (Math.random() - 0.5) * 40,
+        vy: -dy * (40 + Math.random() * 60) + (Math.random() - 0.5) * 40,
+        life: 0.28 + Math.random() * 0.16,
+        maxLife: 0.44,
+        size: 3 + Math.random() * 2.5,
+        color: "#7dd3fc",
+      });
+    }
+  }
+
+  function emitNoise(x, y, radius, color = "rgba(251, 191, 36, 0.65)") {
+    state.ripples.push({
+      x,
+      y,
+      r: 10,
+      maxR: radius,
+      life: 0.58,
+      maxLife: 0.58,
+      color,
+    });
+
+    // Nearby guards turn to investigate loud sounds
+    for (const g of state.guards) {
+      if (g.mode === "alert") continue;
+      const dist = Math.hypot(g.x - x, g.y - y);
+      if (dist <= radius + 48) {
+        g.mode = "investigate";
+        g.investigatePos = { x, y };
+        g.investigateTimer = 2.6;
+        g.suspicion = Math.max(g.suspicion, 0.35);
+      }
+    }
+  }
+
+  // ========================================================================
+  // Geometry, Collision & Raycasting Helpers
+  // ========================================================================
+  function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+
+  function angleDiff(a, b) {
+    let d = b - a;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function rotateToward(current, target, maxStep) {
+    const diff = angleDiff(current, target);
+    if (Math.abs(diff) <= maxStep) return target;
+    return current + Math.sign(diff) * maxStep;
+  }
+
+  function pointInRect(px, py, r) {
+    return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+  }
+
+  function resolveCircleCollisions(entity, radius) {
+    // Resolve against walls & solid obstacles (3 passes for crisp corner sliding)
+    for (let pass = 0; pass < 3; pass++) {
+      for (const rect of SOLID_RECTS) {
+        const cx = clamp(entity.x, rect.x, rect.x + rect.w);
+        const cy = clamp(entity.y, rect.y, rect.y + rect.h);
+        const dx = entity.x - cx;
+        const dy = entity.y - cy;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < radius * radius) {
+          if (distSq > 0.0001) {
+            const dist = Math.sqrt(distSq);
+            const push = radius - dist;
+            entity.x += (dx / dist) * push;
+            entity.y += (dy / dist) * push;
+          } else {
+            // Inside rect fallback: push along shallowest axis
+            const left = entity.x - rect.x;
+            const right = rect.x + rect.w - entity.x;
+            const top = entity.y - rect.y;
+            const bottom = rect.y + rect.h - entity.y;
+            const m = Math.min(left, right, top, bottom);
+            if (m === left) entity.x = rect.x - radius;
+            else if (m === right) entity.x = rect.x + rect.w + radius;
+            else if (m === top) entity.y = rect.y - radius;
+            else entity.y = rect.y + rect.h + radius;
+          }
+        }
+      }
+
+      // Resolve against circular oil drums
+      for (const drum of DRUMS) {
+        const dx = entity.x - drum.x;
+        const dy = entity.y - drum.y;
+        const minDist = radius + drum.r;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < minDist * minDist && distSq > 0.0001) {
+          const dist = Math.sqrt(distSq);
+          const push = minDist - dist;
+          entity.x += (dx / dist) * push;
+          entity.y += (dy / dist) * push;
+        }
+      }
+    }
+  }
+
+  function raySegmentDist(ox, oy, dx, dy, seg, maxDist) {
+    const sx = seg.x2 - seg.x1;
+    const sy = seg.y2 - seg.y1;
+    const denom = dx * sy - dy * sx;
+    if (Math.abs(denom) < 1e-7) return maxDist;
+
+    const qpx = seg.x1 - ox;
+    const qpy = seg.y1 - oy;
+    const t = (qpx * sy - qpy * sx) / denom;
+    const u = (qpx * dy - qpy * dx) / denom;
+
+    if (t >= 0 && t < maxDist && u >= 0 && u <= 1) {
+      return t;
+    }
+    return maxDist;
+  }
+
+  function castRay(ox, oy, angle, maxDist) {
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    let closest = maxDist;
+    for (let i = 0; i < OCCLUDER_SEGMENTS.length; i++) {
+      const d = raySegmentDist(ox, oy, dx, dy, OCCLUDER_SEGMENTS[i], closest);
+      if (d < closest) closest = d;
+    }
+    return {
+      x: ox + dx * closest,
+      y: oy + dy * closest,
+      dist: closest,
+    };
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1) return true;
+    const nx = dx / dist;
+    const ny = dy / dist;
+    for (let i = 0; i < OCCLUDER_SEGMENTS.length; i++) {
+      const d = raySegmentDist(x1, y1, nx, ny, OCCLUDER_SEGMENTS[i], dist - 2);
+      if (d < dist - 2) return false;
+    }
+    return true;
+  }
+
+  function canSeePlayer(ox, oy, angle, fov, range) {
+    const p = state.player;
+    const dx = p.x - ox;
+    const dy = p.y - oy;
+    const dist = Math.hypot(dx, dy);
+    // Slightly shorter effective detection distance inside shadow pockets while sneaking
+    const effectiveRange = p.inShadow && p.sneaking ? range * 0.62 : p.inShadow ? range * 0.8 : range;
+    if (dist > effectiveRange) return false;
+    const toPlayer = Math.atan2(dy, dx);
+    if (Math.abs(angleDiff(angle, toPlayer)) > fov * 0.5) return false;
+    return hasLineOfSight(ox, oy, p.x, p.y);
+  }
+
+  // ========================================================================
+  // Simulation Update
+  // ========================================================================
+  function update(dt) {
+    state.time += dt;
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+
+    // Update ambient FX
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const r = state.ripples[i];
+      r.life -= dt;
+      const progress = 1 - r.life / r.maxLife;
+      r.r = 10 + (r.maxR - 10) * (1 - Math.pow(1 - progress, 2));
+      if (r.life <= 0) state.ripples.splice(i, 1);
+    }
+
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.life -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.94;
+      pt.vy *= 0.94;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    // Keep cameras & guards patrolling smoothly even on Title screen so warehouse feels alive
+    if (state.phase === "title") {
+      updateCameras(dt, false);
+      updateGuards(dt, false);
+      return;
+    }
+
+    if (state.phase !== "playing") {
+      return;
+    }
+
+    state.elapsed += dt;
+    updatePlayer(dt);
+    updateCameras(dt, true);
+    updateGuards(dt, true);
+    updateDetectionHUD();
+    updateHUD();
+  }
+
+  function updatePlayer(dt) {
+    const p = state.player;
+    p.sneaking = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+
+    if (p.dashTimer > 0) {
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      p.vx = p.dashDirX * DASH_SPEED;
+      p.vy = p.dashDirY * DASH_SPEED;
+    } else {
+      let ix = 0;
+      let iy = 0;
+      if (keys.has("KeyW") || keys.has("ArrowUp")) iy -= 1;
+      if (keys.has("KeyS") || keys.has("ArrowDown")) iy += 1;
+      if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
+      if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
+
+      if (ix !== 0 || iy !== 0) {
+        const len = Math.hypot(ix, iy);
+        ix /= len;
+        iy /= len;
+        const speed = p.sneaking ? SNEAK_SPEED : WALK_SPEED;
+        p.vx += (ix * speed - p.vx) * Math.min(1, dt * 18);
+        p.vy += (iy * speed - p.vy) * Math.min(1, dt * 18);
+        const targetAngle = Math.atan2(iy, ix);
+        p.angle = rotateToward(p.angle, targetAngle, dt * 14);
+      } else {
+        p.vx *= Math.pow(0.001, dt);
+        p.vy *= Math.pow(0.001, dt);
+        if (Math.hypot(p.vx, p.vy) < 4) {
+          p.vx = 0;
+          p.vy = 0;
+        }
+      }
+    }
+
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    resolveCircleCollisions(p, PLAYER_RADIUS);
+
+    const speed = Math.hypot(p.vx, p.vy);
+    p.inShadow = SHADOW_ZONES.some((sz) => pointInRect(p.x, p.y, sz));
+    p.onGrate = NOISE_GRATES.some((gr) => pointInRect(p.x, p.y, gr));
+
+    if (speed > 20 && p.dashTimer <= 0) {
+      p.stride += dt * (p.sneaking ? 6 : 11);
+      p.stepTimer -= dt;
+      if (p.stepTimer <= 0) {
+        p.stepTimer = p.sneaking ? 0.44 : 0.28;
+        if (p.onGrate && !p.sneaking) {
+          sfx.grateStep();
+          emitNoise(p.x, p.y, 152, "rgba(245, 158, 11, 0.72)");
+        } else if (!p.sneaking) {
+          sfx.step(false);
+          state.ripples.push({
+            x: p.x,
+            y: p.y,
+            r: 5,
+            maxR: 34,
+            life: 0.34,
+            maxLife: 0.34,
+            color: "rgba(148, 163, 184, 0.28)",
+          });
+        } else {
+          sfx.step(false);
+        }
+      }
+    } else {
+      p.stepTimer = 0.08;
+    }
+
+    // Collect bonus manifests
+    for (const m of state.manifests) {
+      if (!m.collected && Math.hypot(p.x - m.x, p.y - m.y) < PLAYER_RADIUS + 18) {
+        m.collected = true;
+        sfx.pickup();
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = 40 + Math.random() * 90;
+          state.particles.push({
+            x: m.x,
+            y: m.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+            size: 2.5 + Math.random() * 2,
+            color: "#c084fc",
+          });
+        }
+      }
+    }
+
+    // Check delivery completion in East Drop Zone
+    if (
+      p.x >= DROP_ZONE.x + 10 &&
+      p.x <= DROP_ZONE.x + DROP_ZONE.w - 10 &&
+      p.y >= DROP_ZONE.y + 10 &&
+      p.y <= DROP_ZONE.y + DROP_ZONE.h - 10
+    ) {
+      triggerWin();
+    }
+  }
+
+  function updateCameras(dt, canDetect) {
+    for (const cam of state.cameras) {
+      cam.angle = cam.baseAngle + Math.sin(state.time * cam.sweepSpeed + cam.phase) * cam.sweepAmp;
+      cam.alerted = false;
+
+      if (!canDetect) {
+        cam.suspicion = 0;
+        continue;
+      }
+
+      const sees = canSeePlayer(cam.x, cam.y, cam.angle, cam.fov, cam.range);
+      if (sees) {
+        const rate = state.player.inShadow ? 0.68 : 1.25;
+        const prev = cam.suspicion;
+        cam.suspicion = Math.min(1, cam.suspicion + dt * rate);
+        cam.alerted = cam.suspicion >= 0.3;
+        if (prev < 0.25 && cam.suspicion >= 0.25) sfx.suspicious();
+        if (cam.suspicion >= 1) {
+          sfx.alert();
+          emitNoise(state.player.x, state.player.y, 260, "rgba(239, 68, 68, 0.75)");
+          // Alert nearest guard immediately
+          let nearest = null;
+          let bestDist = Infinity;
+          for (const g of state.guards) {
+            const d = Math.hypot(g.x - state.player.x, g.y - state.player.y);
+            if (d < bestDist) {
+              bestDist = d;
+              nearest = g;
+            }
+          }
+          if (nearest) {
+            nearest.mode = "alert";
+            nearest.suspicion = 1;
+            nearest.investigatePos = { x: state.player.x, y: state.player.y };
+            nearest.investigateTimer = 4.2;
+          }
+          cam.suspicion = 0.85;
+        }
+      } else {
+        cam.suspicion = Math.max(0, cam.suspicion - dt * 0.45);
+      }
+    }
+  }
+
+  function updateGuards(dt, canDetect) {
+    const p = state.player;
+    for (const g of state.guards) {
+      const sees = canDetect && canSeePlayer(g.x, g.y, g.angle, g.fov, g.range);
+
+      if (sees) {
+        const dist = Math.hypot(p.x - g.x, p.y - g.y);
+        const proximityBoost = 1 + clamp(1 - dist / g.range, 0, 1) * 1.1;
+        const shadowMult = p.inShadow ? (p.sneaking ? 0.42 : 0.68) : 1;
+        const prevSusp = g.suspicion;
+        g.suspicion = Math.min(1, g.suspicion + dt * 1.15 * proximityBoost * shadowMult);
+        g.investigatePos = { x: p.x, y: p.y };
+        g.investigateTimer = 3.5;
+
+        if (prevSusp < 0.2 && g.suspicion >= 0.2) {
+          sfx.suspicious();
+        }
+        if (g.suspicion >= 1 && g.mode !== "alert") {
+          g.mode = "alert";
+          sfx.alert();
+        } else if (g.suspicion >= 0.32 && g.mode === "patrol") {
+          g.mode = "investigate";
+        }
+      } else {
+        g.suspicion = Math.max(0, g.suspicion - dt * (g.mode === "alert" ? 0.24 : 0.34));
+        if (g.mode === "alert" && g.investigateTimer <= 0 && g.suspicion < 0.45) {
+          g.mode = "patrol";
+          g.investigatePos = null;
+        }
+      }
+
+      if (g.mode === "alert" && g.investigatePos) {
+        g.investigateTimer -= dt;
+        const dx = g.investigatePos.x - g.x;
+        const dy = g.investigatePos.y - g.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 8) {
+          const desired = Math.atan2(dy, dx);
+          g.angle = rotateToward(g.angle, desired, dt * 6.5);
+          g.x += (dx / dist) * GUARD_CHASE_SPEED * dt;
+          g.y += (dy / dist) * GUARD_CHASE_SPEED * dt;
+          g.stride += dt * 10;
+          resolveCircleCollisions(g, GUARD_RADIUS);
+        } else {
+          g.angle += Math.sin(state.time * 4.2) * dt * 2.2;
+          if (g.investigateTimer <= 0) {
+            g.mode = "patrol";
+            g.investigatePos = null;
+          }
+        }
+      } else if (g.mode === "investigate" && g.investigatePos) {
+        g.investigateTimer -= dt;
+        const dx = g.investigatePos.x - g.x;
+        const dy = g.investigatePos.y - g.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 18 && g.investigateTimer > 1.2) {
+          const desired = Math.atan2(dy, dx);
+          g.angle = rotateToward(g.angle, desired, dt * 4.2);
+          g.x += (dx / dist) * GUARD_INVESTIGATE_SPEED * dt;
+          g.y += (dy / dist) * GUARD_INVESTIGATE_SPEED * dt;
+          g.stride += dt * 6.5;
+          resolveCircleCollisions(g, GUARD_RADIUS);
+        } else {
+          const lookAngle = Math.atan2(dy, dx);
+          g.angle = rotateToward(g.angle, lookAngle + Math.sin(state.time * 2.6) * 0.65, dt * 3.2);
+          if (g.investigateTimer <= 0) {
+            g.mode = "patrol";
+            g.investigatePos = null;
+          }
+        }
+      } else {
+        // Patrol waypoint loop
+        const wp = g.waypoints[g.wpIndex];
+        const dx = wp.x - g.x;
+        const dy = wp.y - g.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (g.pauseTimer > 0) {
+          g.pauseTimer -= dt;
+          g.sweepTimer += dt;
+          const lookSweep = g.sweepBase + Math.sin(g.sweepTimer * 2.2) * 0.55;
+          g.angle = rotateToward(g.angle, lookSweep, dt * 2.6);
+        } else if (dist > 5) {
+          const desired = Math.atan2(dy, dx);
+          g.angle = rotateToward(g.angle, desired, dt * 4.5);
+          g.x += (dx / dist) * GUARD_PATROL_SPEED * dt;
+          g.y += (dy / dist) * GUARD_PATROL_SPEED * dt;
+          g.stride += dt * 5.2;
+          resolveCircleCollisions(g, GUARD_RADIUS);
+        } else {
+          g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
+          const nextWp = g.waypoints[g.wpIndex];
+          g.pauseTimer = g.pauseDuration;
+          g.sweepTimer = 0;
+          g.sweepBase = Math.atan2(nextWp.y - g.y, nextWp.x - g.x);
+        }
+      }
+
+      // Close-contact capture check
+      if (canDetect) {
+        const contactDist = Math.hypot(p.x - g.x, p.y - g.y);
+        if (contactDist < PLAYER_RADIUS + GUARD_RADIUS + 4) {
+          if (g.mode === "alert" || g.suspicion > 0.35 || contactDist < PLAYER_RADIUS + GUARD_RADIUS - 3) {
+            triggerCaught(`${g.name} intercepted you before you could reach the Drop Zone.`);
+            return;
+          }
+        }
+      }
+    }
+  }
+
+  function updateDetectionHUD() {
+    let maxSusp = 0;
+    let anyAlert = false;
+    for (const g of state.guards) {
+      if (g.suspicion > maxSusp) maxSusp = g.suspicion;
+      if (g.mode === "alert") anyAlert = true;
+    }
+    for (const c of state.cameras) {
+      if (c.suspicion > maxSusp) maxSusp = c.suspicion;
+    }
+
+    state.globalDetect = maxSusp;
+    if (anyAlert) {
+      state.alertState = "alert";
+      if (!state.wasInAlert) {
+        state.alertCount += 1;
+        state.wasInAlert = true;
+      }
+    } else if (maxSusp >= 0.25) {
+      state.alertState = "caution";
+      state.wasInAlert = false;
+    } else {
+      state.alertState = "stealth";
+      state.wasInAlert = false;
+    }
+  }
+
+  function formatTime(sec) {
+    const total = Math.max(0, Math.floor(sec));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function updateHUD() {
+    timerDisplay.textContent = formatTime(state.elapsed);
+    detectFill.style.width = `${Math.round(state.globalDetect * 100)}%`;
+
+    alertPill.dataset.state = state.alertState;
+    alertLabel.textContent = state.alertState.toUpperCase();
+
+    const collected = state.manifests.filter((m) => m.collected).length;
+    bonusCountEl.textContent = `+${collected}/${state.manifests.length}`;
+
+    const primaryBadge = cargoStatus.querySelector(".cargo-primary");
+    if (state.player && state.player.delivered) {
+      primaryBadge.textContent = "DELIVERED";
+      primaryBadge.classList.add("delivered");
+      objectiveText.innerHTML = `MISSION COMPLETE: Package secured at the <strong>DROP ZONE</strong>.`;
+    } else {
+      primaryBadge.textContent = "PRIMARY";
+      primaryBadge.classList.remove("delivered");
+      if (state.alertState === "alert") {
+        objectiveText.innerHTML = `EVADE! Break line of sight behind crates or walls and reach the <strong>DROP ZONE</strong>.`;
+      } else if (state.player && state.player.inShadow) {
+        objectiveText.innerHTML = `IN SHADOW — Visibility reduced. Proceed east to the <strong>DROP ZONE</strong>.`;
+      } else {
+        objectiveText.innerHTML = `OBJECTIVE: Carry the parcel to the glowing <strong>DROP ZONE</strong> (East Bay).`;
+      }
+    }
+  }
+
+  // ========================================================================
+  // Rendering
+  // ========================================================================
+  function render() {
+    ctx.save();
+
+    // Subtle screen shake on interception
+    if (state.shake > 0.2) {
+      const sx = (Math.random() - 0.5) * state.shake;
+      const sy = (Math.random() - 0.5) * state.shake;
+      ctx.translate(sx, sy);
+    }
+
+    // 1. Baked concrete warehouse floor, walkways, markings & ambient lights
+    ctx.drawImage(floorCanvas, 0, 0);
+
+    // 2. Animated Delivery Drop Zone
+    drawDropZone();
+
+    // 3. Noise ripples on the floor
+    for (const r of state.ripples) {
+      const alpha = clamp(r.life / r.maxLife, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 4. Raycasted Vision Cones (drawn on floor underneath tall geometry)
+    for (const cam of state.cameras) {
+      const coneState = cam.suspicion >= 0.7 ? "alert" : cam.suspicion >= 0.2 ? "caution" : "patrol";
+      drawVisionCone(cam.x, cam.y, cam.angle, cam.fov, cam.range, coneState, 32);
+    }
+    for (const g of state.guards) {
+      const coneState = g.mode === "alert" ? "alert" : g.suspicion >= 0.25 ? "caution" : "patrol";
+      drawVisionCone(g.x, g.y, g.angle, g.fov, g.range, coneState, 38);
+    }
+
+    // 5. Optional Bonus Manifest Pickups
+    drawManifests();
+
+    // 6. Drop shadows under walls, racks, crates, forklift, drums
+    drawGeometryShadows();
+
+    // 7. Player character & patrolling guards
+    drawPlayer();
+    drawGuards();
+
+    // 8. Solid warehouse walls, obstacles & drums (2.5D top-down bevels)
+    drawObstaclesAndWalls();
+    drawDrums();
+
+    // 9. Wall-mounted security cameras (drawn above wall edges)
+    drawCameras();
+
+    // 10. Particles
+    for (const pt of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 11. Subtle vignette + alert screen edge tint
+    drawAtmosphereOverlay();
+
+    ctx.restore();
+  }
+
+  function drawDropZone() {
+    const z = DROP_ZONE;
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.4);
+
+    // Base glow pad
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      z.x + z.w / 2,
+      z.y + z.h / 2,
+      10,
+      z.x + z.w / 2,
+      z.y + z.h / 2,
+      z.w * 0.72
+    );
+    grad.addColorStop(0, `rgba(16, 185, 129, ${0.22 + pulse * 0.14})`);
+    grad.addColorStop(1, "rgba(16, 185, 129, 0.04)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(z.x, z.y, z.w, z.h);
+
+    // Diagonal caution stripes along border
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(z.x, z.y, z.w, z.h);
+    ctx.clip();
+    ctx.strokeStyle = "rgba(16, 185, 129, 0.16)";
+    ctx.lineWidth = 6;
+    for (let sx = z.x - z.h; sx < z.x + z.w + z.h; sx += 20) {
+      ctx.beginPath();
+      ctx.moveTo(sx, z.y);
+      ctx.lineTo(sx + z.h, z.y + z.h);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Crisp outer frame
+    ctx.strokeStyle = `rgba(52, 211, 153, ${0.65 + pulse * 0.3})`;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(z.x, z.y, z.w, z.h);
+
+    // Animated corner brackets
+    const bLen = 18;
+    const bOff = 4 + pulse * 3;
+    ctx.strokeStyle = "#6ee7b7";
+    ctx.lineWidth = 3;
+    const corners = [
+      [z.x - bOff, z.y - bOff, 1, 1],
+      [z.x + z.w + bOff, z.y - bOff, -1, 1],
+      [z.x + z.w + bOff, z.y + z.h + bOff, -1, -1],
+      [z.x - bOff, z.y + z.h + bOff, 1, -1],
+    ];
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx + dx * bLen, cy);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx, cy + dy * bLen);
+      ctx.stroke();
+    }
+
+    // Center pulsing package ring
+    const centerX = z.x + z.w / 2;
+    const centerY = z.y + z.h / 2 - 4;
+    ctx.strokeStyle = `rgba(110, 231, 183, ${0.45 + pulse * 0.45})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 20 + pulse * 7, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Minimal package icon
+    ctx.fillStyle = "rgba(16, 185, 129, 0.25)";
+    ctx.strokeStyle = "#a7f3d0";
+    ctx.lineWidth = 2;
+    ctx.fillRect(centerX - 11, centerY - 9, 22, 18);
+    ctx.strokeRect(centerX - 11, centerY - 9, 22, 18);
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY - 9);
+    ctx.lineTo(centerX, centerY + 9);
+    ctx.moveTo(centerX - 11, centerY);
+    ctx.lineTo(centerX + 11, centerY);
+    ctx.stroke();
+
+    // Label
+    ctx.font = "800 11px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#6ee7b7";
+    ctx.textAlign = "center";
+    ctx.fillText("DROP ZONE", centerX, z.y + z.h - 12);
+    ctx.restore();
+  }
+
+  function drawVisionCone(ox, oy, angle, fov, range, coneState, steps) {
+    const startAngle = angle - fov * 0.5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    for (let i = 0; i <= steps; i++) {
+      const a = startAngle + (fov * i) / steps;
+      const hit = castRay(ox, oy, a, range);
+      ctx.lineTo(hit.x, hit.y);
+    }
+    ctx.closePath();
+
+    const grad = ctx.createRadialGradient(ox, oy, 8, ox, oy, range);
+    if (coneState === "alert") {
+      grad.addColorStop(0, "rgba(239, 68, 68, 0.42)");
+      grad.addColorStop(0.75, "rgba(239, 68, 68, 0.16)");
+      grad.addColorStop(1, "rgba(239, 68, 68, 0.02)");
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.45)";
+    } else if (coneState === "caution") {
+      grad.addColorStop(0, "rgba(245, 158, 11, 0.36)");
+      grad.addColorStop(0.75, "rgba(245, 158, 11, 0.14)");
+      grad.addColorStop(1, "rgba(245, 158, 11, 0.02)");
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.4)";
+    } else {
+      grad.addColorStop(0, "rgba(253, 224, 71, 0.22)");
+      grad.addColorStop(0.7, "rgba(253, 224, 71, 0.09)");
+      grad.addColorStop(1, "rgba(253, 224, 71, 0.01)");
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.16)";
+    }
+
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawManifests() {
+    for (const m of state.manifests) {
+      if (m.collected) continue;
+      const bob = Math.sin(state.time * 4 + (m.x * 0.01)) * 2.5;
+      ctx.save();
+      ctx.translate(m.x, m.y + bob);
+
+      // Glow aura
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+      glow.addColorStop(0, "rgba(192, 132, 252, 0.45)");
+      glow.addColorStop(1, "rgba(192, 132, 252, 0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating diamond frame
+      ctx.save();
+      ctx.rotate(Math.PI / 4 + state.time * 0.9);
+      ctx.fillStyle = "#581c87";
+      ctx.strokeStyle = "#d8b4fe";
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -9, 18, 18);
+      ctx.strokeRect(-9, -9, 18, 18);
+      ctx.restore();
+
+      // Inner core dot
+      ctx.fillStyle = "#f5d0fe";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawGeometryShadows() {
+    ctx.save();
+    ctx.fillStyle = "rgba(4, 7, 12, 0.48)";
+    for (const r of SOLID_RECTS) {
+      ctx.fillRect(r.x + 6, r.y + 8, r.w, r.h);
+    }
+    for (const d of DRUMS) {
+      ctx.beginPath();
+      ctx.arc(d.x + 5, d.y + 6, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawObstaclesAndWalls() {
+    // Draw solid walls first
+    for (const r of WALLS) {
+      // Base face (2.5D bevel)
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      // Top cap slightly lifted
+      ctx.fillStyle = "#475569";
+      ctx.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 5);
+      // Highlight rim
+      ctx.strokeStyle = "rgba(203, 213, 225, 0.24)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+    }
+
+    // Draw interior warehouse obstacles
+    for (const o of OBSTACLES) {
+      if (o.kind === "crate") {
+        // Wooden shipping crate
+        ctx.fillStyle = "#5c3d1e";
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.fillStyle = "#8a5a2b";
+        ctx.fillRect(o.x + 2, o.y + 2, o.w - 4, o.h - 6);
+
+        // Timber frame & diagonal brace
+        ctx.strokeStyle = "#4f3318";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(o.x + 5, o.y + 5, o.w - 10, o.h - 12);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(o.x + 6, o.y + 6);
+        ctx.lineTo(o.x + o.w - 6, o.y + o.h - 8);
+        ctx.stroke();
+
+        // Subtle shipping tape & top highlight
+        ctx.fillStyle = "rgba(255, 228, 181, 0.14)";
+        ctx.fillRect(o.x + 2, o.y + 2, o.w - 4, 3);
+        ctx.strokeStyle = "#3b2410";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(o.x + 0.5, o.y + 0.5, o.w - 1, o.h - 1);
+      } else if (o.kind === "rack") {
+        // Heavy steel pallet rack
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        // Steel side rails
+        ctx.strokeStyle = "#38bdf8";
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(o.x + 1, o.y + 1, o.w - 2, o.h - 2);
+        ctx.globalAlpha = 1;
+
+        // Stacked cardboard pallets inside rack
+        const bayW = (o.w - 16) / 3;
+        for (let i = 0; i < 3; i++) {
+          const px = o.x + 6 + i * (bayW + 2);
+          ctx.fillStyle = i === 1 ? "#7c5a37" : "#966b40";
+          ctx.fillRect(px, o.y + 6, bayW - 2, o.h - 12);
+          ctx.fillStyle = "rgba(255, 240, 210, 0.22)";
+          ctx.fillRect(px + bayW * 0.35, o.y + 6, 4, o.h - 12);
+        }
+
+        // Cross-beam struts
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(o.x + 1, o.y + 1, o.w - 2, 4);
+        ctx.strokeRect(o.x + 1, o.y + o.h - 5, o.w - 2, 4);
+      } else if (o.kind === "forklift") {
+        drawForklift(o);
+      }
+    }
+  }
+
+  function drawForklift(o) {
+    ctx.save();
+    // Forks pointing right
+    ctx.fillStyle = "#64748b";
+    ctx.fillRect(o.x + o.w - 20, o.y + 9, 20, 6);
+    ctx.fillRect(o.x + o.w - 20, o.y + o.h - 15, 20, 6);
+    // Mast bar
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(o.x + o.w - 24, o.y + 4, 6, o.h - 8);
+    // Yellow body chassis
+    ctx.fillStyle = "#d97706";
+    ctx.fillRect(o.x + 2, o.y + 4, o.w - 26, o.h - 8);
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(o.x + 4, o.y + 6, o.w - 30, o.h - 14);
+    // Roll cage / cab
+    ctx.fillStyle = "#1f2937";
+    ctx.fillRect(o.x + 14, o.y + 9, 26, o.h - 18);
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(o.x + 14, o.y + 9, 26, o.h - 18);
+    // Counterweight stripes
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(o.x + 2, o.y + 10, 6, o.h - 20);
+    // Wheels
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(o.x + 8, o.y + 1, 12, 4);
+    ctx.fillRect(o.x + 8, o.y + o.h - 5, 12, 4);
+    ctx.fillRect(o.x + 42, o.y + 1, 12, 4);
+    ctx.fillRect(o.x + 42, o.y + o.h - 5, 12, 4);
+    ctx.restore();
+  }
+
+  function drawDrums() {
+    for (const d of DRUMS) {
+      ctx.save();
+      ctx.fillStyle = d.color;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Top inner rim
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r - 4, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(0,0,0,0.38)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Bung cap
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(d.x - 4, d.y - 3, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer() {
+    const p = state.player;
+    if (!p) return;
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+
+    // Shadow concealment ring
+    if (p.inShadow) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, PLAYER_RADIUS + 8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Ground shadow
+    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    ctx.beginPath();
+    ctx.arc(3, 5, p.sneaking ? PLAYER_RADIUS - 1 : PLAYER_RADIUS + 1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotate toward movement direction
+    ctx.rotate(p.angle);
+    const scale = p.sneaking ? 0.9 : 1;
+    ctx.scale(scale, scale);
+
+    // Subtle arm swing while moving
+    const swing = Math.sin(p.stride) * 3.5;
+
+    // Courier parcel satchel tucked on right/back side
+    if (!p.delivered) {
+      ctx.fillStyle = "#d97706";
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-13, -7, 10, 14);
+      ctx.strokeRect(-13, -7, 10, 14);
+      // Blinking courier tag LED
+      if (Math.sin(state.time * 7) > -0.2) {
+        ctx.fillStyle = "#34d399";
+        ctx.beginPath();
+        ctx.arc(-8, 0, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Shoulders / dark stealth jacket
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10.5, 13.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Arms
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.arc(5 + swing * 0.6, -10, 4.2, 0, Math.PI * 2);
+    ctx.arc(5 - swing * 0.6, 10, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hood / head
+    ctx.fillStyle = "#1e293b";
+    ctx.beginPath();
+    ctx.arc(2, 0, 8.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing cyan visor strip (gives crisp forward orientation!)
+    ctx.fillStyle = p.sneaking ? "#7dd3fc" : "#38bdf8";
+    ctx.shadowColor = "#38bdf8";
+    ctx.shadowBlur = 8;
+    ctx.fillRect(6, -5, 4, 10);
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+
+    // Dash cooldown arc beneath feet when recharging
+    if (p.dashCooldown > 0) {
+      const ratio = 1 - p.dashCooldown / DASH_COOLDOWN;
+      ctx.save();
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, PLAYER_RADIUS + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawGuards() {
+    for (const g of state.guards) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(0,0,0,0.42)";
+      ctx.beginPath();
+      ctx.arc(3, 5, GUARD_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(g.angle);
+
+      const swing = Math.sin(g.stride) * 3;
+      const accent =
+        g.mode === "alert" ? "#ef4444" : g.suspicion >= 0.25 ? "#f59e0b" : "#94a3b8";
+
+      // Tactical torso
+      ctx.fillStyle = "#27303d";
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Arms + flashlight
+      ctx.fillStyle = "#334155";
+      ctx.beginPath();
+      ctx.arc(5 + swing * 0.5, -10.5, 4.2, 0, Math.PI * 2);
+      ctx.arc(7, 9.5, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flashlight tube
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(8, 6.5, 9, 5);
+      ctx.fillStyle = g.mode === "alert" ? "#fca5a5" : "#fef08a";
+      ctx.fillRect(16, 7, 2.5, 4);
+
+      // Cap / Helmet
+      ctx.fillStyle = g.mode === "alert" ? "#7f1d1d" : "#1e293b";
+      ctx.beginPath();
+      ctx.arc(1, 0, 8.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(5, -4.5, 5.5, 9);
+
+      ctx.restore();
+
+      // Overhead suspicion ring & indicator (? / !)
+      if (g.suspicion > 0.08 || g.mode === "alert") {
+        const badgeY = g.y - 26;
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.beginPath();
+        ctx.arc(g.x, badgeY, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        const col = g.mode === "alert" ? "#ef4444" : "#f59e0b";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(g.x, badgeY, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.suspicion);
+        ctx.stroke();
+
+        ctx.font = "900 12px system-ui, sans-serif";
+        ctx.fillStyle = col;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(g.mode === "alert" ? "!" : "?", g.x, badgeY + 0.5);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawCameras() {
+    for (const cam of state.cameras) {
+      ctx.save();
+      ctx.translate(cam.x, cam.y);
+      ctx.rotate(cam.angle);
+
+      // Mount base
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Camera housing
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(-3, -5, 16, 10);
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(10, -4, 4, 8);
+
+      // Blinking status LED
+      const ledColor =
+        cam.suspicion >= 0.7
+          ? "#ef4444"
+          : cam.suspicion >= 0.2
+          ? "#f59e0b"
+          : Math.sin(state.time * 5 + cam.phase) > 0
+          ? "#ef4444"
+          : "#450a0a";
+      ctx.fillStyle = ledColor;
+      ctx.beginPath();
+      ctx.arc(4, 0, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawAtmosphereOverlay() {
+    // Soft edge vignette for focused stealth readability
+    const vig = ctx.createRadialGradient(
+      WORLD_W / 2,
+      WORLD_H / 2,
+      WORLD_H * 0.36,
+      WORLD_W / 2,
+      WORLD_H / 2,
+      WORLD_W * 0.62
+    );
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(1, "rgba(4, 7, 12, 0.46)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Subtle red pulse border when detected/alerted
+    if (state.alertState === "alert" && state.phase === "playing") {
+      const pulse = 0.22 + 0.14 * Math.sin(state.time * 9);
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`;
+      ctx.lineWidth = 14;
+      ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+      ctx.restore();
+    }
+  }
+
+  // ========================================================================
+  // Fixed-capped Game Loop
+  // ========================================================================
+  let lastFrameTime = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    update(dt);
+    render();
+
+    requestAnimationFrame(frame);
+  }
+
+  // Initialize entities so the warehouse is live right behind the Start overlay
+  resetEntities();
+  requestAnimationFrame(frame);
+})();
