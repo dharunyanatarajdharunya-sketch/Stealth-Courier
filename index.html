@@ -37,8 +37,8 @@
           </div>
         </div>
 
-        <div class="stat-item cargo-hud">
-          <span class="stat-label">PACKAGES</span>
+        <div class="stat-item cargo-hud" aria-label="Package health and status">
+          <span class="stat-label">PKG</span>
           <span class="stat-value" id="cargo-status">
             <span class="pkg-pips" id="pkg-pips" aria-hidden="true">
               <span class="pkg-pip" data-state="empty"></span>
@@ -46,6 +46,10 @@
               <span class="pkg-pip" data-state="empty"></span>
             </span>
             <span class="pkg-count mono" id="pkg-count">0/3</span>
+            <div class="meter-track pkg-hp-track" title="Fragile package integrity">
+              <div class="pkg-hp-fill" id="pkg-hp-fill" data-state="empty"></div>
+            </div>
+            <span class="pkg-hp-value mono" id="pkg-hp-value" data-state="empty">--</span>
             <span class="cargo-status-badge" id="pkg-status-badge" data-state="seeking">SEEKING</span>
           </span>
         </div>

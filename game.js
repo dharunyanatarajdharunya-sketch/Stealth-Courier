@@ -50,6 +50,8 @@
   const detectFill = document.getElementById("detect-fill");
   const pkgPipsEl = document.getElementById("pkg-pips");
   const pkgCountEl = document.getElementById("pkg-count");
+  const pkgHpFillEl = document.getElementById("pkg-hp-fill");
+  const pkgHpValueEl = document.getElementById("pkg-hp-value");
   const pkgStatusBadge = document.getElementById("pkg-status-badge");
   const timerDisplay = document.getElementById("timer-display");
   const objectiveText = document.getElementById("objective-text");
@@ -625,6 +627,8 @@
     cameras: [],
     packages: [],
     bumpCooldown: 0,
+    joltCooldown: 0,
+    pkgBarTimer: 0,
     dropWarnTimer: 0,
     floatingTexts: [],
     ripples: [],
@@ -703,7 +707,7 @@
       ...pkg,
       collected: false,
       delivered: false,
-      hits: 0, // 0 = intact, 1 = bruised, 2+ = cracked
+      health: 100,
     }));
   }
 
@@ -711,13 +715,30 @@
     return state.packages.filter((pkg) => pkg.collected);
   }
 
+  function getCargoHealthPct() {
+    const collected = getCollectedPackages();
+    if (collected.length === 0) return null;
+    const minHealth = Math.min(...collected.map((pkg) => pkg.health));
+    return Math.ceil(clamp(minHealth, 0, 100));
+  }
+
+  function getPkgStateFromHealth(hp) {
+    if (hp <= 0) return "ruined";
+    if (hp < 25) return "critical";
+    if (hp < 50) return "cracked";
+    if (hp < 80) return "scuffed";
+    return "intact";
+  }
+
   function getPackageConditionState() {
     const collected = getCollectedPackages();
     if (state.player && state.player.delivered) return "delivered";
     if (collected.length === 0) return "seeking";
-    const maxHits = Math.max(...collected.map((pkg) => pkg.hits));
-    if (maxHits >= 2) return "cracked";
-    if (maxHits === 1) return "bruised";
+    const pct = getCargoHealthPct();
+    if (pct <= 0) return "ruined";
+    if (pct < 25) return "critical";
+    if (pct < 50) return "cracked";
+    if (pct < 80) return "scuffed";
     if (collected.length === state.packages.length) return "ready";
     return "intact";
   }
@@ -725,8 +746,10 @@
   function getConditionLabel(cond) {
     if (cond === "delivered") return "DELIVERED";
     if (cond === "seeking") return "SEEKING";
+    if (cond === "ruined") return "RUINED";
+    if (cond === "critical") return "FRAGILE!";
     if (cond === "cracked") return "CRACKED";
-    if (cond === "bruised") return "BRUISED";
+    if (cond === "scuffed") return "SCUFFED";
     if (cond === "ready") return "ALL INTACT";
     return "INTACT";
   }
@@ -789,18 +812,50 @@
     if (nearest) collectPackage(nearest);
   }
 
-  function bumpCarriedPackages() {
-    if (state.bumpCooldown > 0) return;
+  function damageCarriedPackages(amount, label, kind = "collision") {
     const collected = getCollectedPackages();
-    if (collected.length === 0) return;
+    if (collected.length === 0 || state.phase !== "playing") return;
+    if (kind === "collision" && state.bumpCooldown > 0) return;
+    if (kind === "jolt" && state.joltCooldown > 0) return;
 
-    state.bumpCooldown = 0.65;
-    state.shake = Math.max(state.shake, 4.5);
+    if (kind === "collision") state.bumpCooldown = 0.58;
+    else if (kind === "jolt") state.joltCooldown = 0.65;
+
+    state.pkgBarTimer = 2.0;
+    state.shake = Math.max(state.shake, amount >= 16 ? 6.5 : 3.2);
     sfx.fragileBump();
+
     for (const pkg of collected) {
-      pkg.hits = Math.min(2, pkg.hits + 1);
+      pkg.health = Math.max(0, pkg.health - amount);
     }
-    addFloatingText(state.player.x, state.player.y - 26, "FRAGILE! BUMPED", "#fca5a5");
+
+    // Impact sparks burst around courier satchel
+    const p = state.player;
+    const sparkCount = amount >= 16 ? 12 : 6;
+    for (let i = 0; i < sparkCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 35 + Math.random() * (amount >= 16 ? 105 : 60);
+      state.particles.push({
+        x: p.x,
+        y: p.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.28 + Math.random() * 0.2,
+        maxLife: 0.48,
+        size: amount >= 16 ? 2.8 : 2.1,
+        color: amount >= 16 ? "#f87171" : "#fbbf24",
+      });
+    }
+
+    const col = amount >= 16 ? "#fca5a5" : "#fde68a";
+    addFloatingText(p.x, p.y - 28, `${label} -${Math.round(amount)}%`, col);
+
+    const hpPct = getCargoHealthPct();
+    if (hpPct !== null && hpPct <= 0) {
+      triggerCaught("Fragile packages were ruined by dangerous collisions and rough handling.");
+      return;
+    }
+
     updateHUD();
   }
 
@@ -812,6 +867,8 @@
     state.wasInAlert = false;
     state.shake = 0;
     state.bumpCooldown = 0;
+    state.joltCooldown = 0;
+    state.pkgBarTimer = 0;
     state.dropWarnTimer = 0;
     state.player = createPlayer();
     state.guards = createGuards();
@@ -869,21 +926,22 @@
 
     const totalPkg = state.packages.length;
     const collectedCount = getCollectedPackages().length;
-    const maxHits = collectedCount > 0 ? Math.max(...getCollectedPackages().map((p) => p.hits)) : 0;
-    const conditionText = maxHits >= 2 ? "CRACKED" : maxHits === 1 ? "BRUISED" : "INTACT";
+    const hpPct = getCargoHealthPct() ?? 100;
+    const pkgState = getPkgStateFromHealth(hpPct);
+    const condLabel = `${getConditionLabel(pkgState)} ${hpPct}%`;
 
     let grade = "B";
-    if (state.alertCount === 0 && maxHits === 0 && state.elapsed <= 42) grade = "S+";
-    else if (state.alertCount === 0 && maxHits === 0) grade = "S";
-    else if (maxHits === 0) grade = "A";
-    else if (maxHits === 1) grade = "B";
+    if (state.alertCount === 0 && hpPct >= 95 && state.elapsed <= 45) grade = "S+";
+    else if (state.alertCount === 0 && hpPct >= 80) grade = "S";
+    else if (hpPct >= 65) grade = "A";
+    else if (hpPct >= 40) grade = "B";
     else grade = "C";
 
     winTimeEl.textContent = formatTime(state.elapsed);
     winPackagesEl.textContent = `${collectedCount} / ${totalPkg}`;
-    winConditionEl.textContent = conditionText;
+    winConditionEl.textContent = condLabel;
     winConditionEl.style.color =
-      maxHits >= 2 ? "#fca5a5" : maxHits === 1 ? "#fdba74" : "#6ee7b7";
+      hpPct < 25 ? "#fca5a5" : hpPct < 50 ? "#fdba74" : hpPct < 80 ? "#fcd34d" : "#6ee7b7";
     winGradeEl.textContent = grade;
 
     winOverlay.classList.remove("hidden");
@@ -916,6 +974,11 @@
     p.dashTimer = DASH_DURATION;
     p.dashCooldown = DASH_COOLDOWN;
     sfx.dash();
+
+    // Sudden dash jolts carried fragile packages slightly
+    if (getCollectedPackages().length > 0) {
+      damageCarriedPackages(6, "SHAKEN!", "jolt");
+    }
 
     emitNoise(p.x, p.y, 128, "rgba(56, 189, 248, 0.55)");
 
@@ -1101,6 +1164,8 @@
     state.time += dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
     if (state.bumpCooldown > 0) state.bumpCooldown = Math.max(0, state.bumpCooldown - dt);
+    if (state.joltCooldown > 0) state.joltCooldown = Math.max(0, state.joltCooldown - dt);
+    if (state.pkgBarTimer > 0) state.pkgBarTimer = Math.max(0, state.pkgBarTimer - dt);
     if (state.dropWarnTimer > 0) state.dropWarnTimer = Math.max(0, state.dropWarnTimer - dt);
 
     // Update floating status texts
@@ -1178,6 +1243,19 @@
       const len = Math.hypot(inputX, inputY);
       const ix = inputX / len;
       const iy = inputY / len;
+
+      // Detect sudden sharp direction reversals while running with fragile packages
+      if (!p.sneaking && getCollectedPackages().length > 0) {
+        const prevSpeed = Math.hypot(p.vx, p.vy);
+        if (prevSpeed > 135) {
+          const dot = (p.vx / prevSpeed) * ix + (p.vy / prevSpeed) * iy;
+          if (dot < -0.55) {
+            damageCarriedPackages(5, "JOLT!", "jolt");
+            if (state.phase !== "playing") return;
+          }
+        }
+      }
+
       const targetSpeed = p.sneaking ? SNEAK_SPEED : WALK_SPEED;
       // Frame-rate-independent smooth acceleration
       const accelBlend = 1 - Math.exp(-16 * dt);
@@ -1219,19 +1297,27 @@
     const actualSpeed = Math.hypot(actualVx, actualVy);
     p.actualSpeed = actualSpeed;
 
-    // Dampen blocked velocity component against walls to prevent sticky buildup
-    const blockedWall =
-      (Math.abs(p.vx) > 1 && Math.abs(actualVx) < Math.abs(p.vx) * 0.25) ||
-      (Math.abs(p.vy) > 1 && Math.abs(actualVy) < Math.abs(p.vy) * 0.25);
+    // Dampen blocked velocity component against walls/obstacles and damage fragile cargo on hard impacts
+    const blockedX = Math.abs(p.vx) > 1 && Math.abs(actualVx) < Math.abs(p.vx) * 0.25;
+    const blockedY = Math.abs(p.vy) > 1 && Math.abs(actualVy) < Math.abs(p.vy) * 0.25;
+    const blockedWall = blockedX || blockedY;
 
-    if (p.dashTimer > 0 && blockedWall) {
-      bumpCarriedPackages();
+    if (blockedWall && getCollectedPackages().length > 0) {
+      const impactSpeed = Math.hypot(blockedX ? p.vx : 0, blockedY ? p.vy : 0);
+      if (p.dashTimer > 0 || impactSpeed >= 260) {
+        damageCarriedPackages(22, "IMPACT!", "collision");
+        if (state.phase !== "playing") return;
+      } else if (!p.sneaking && impactSpeed >= 135) {
+        const bumpAmt = clamp(Math.round(impactSpeed / 22), 6, 9);
+        damageCarriedPackages(bumpAmt, "BUMP!", "collision");
+        if (state.phase !== "playing") return;
+      }
     }
 
-    if (Math.abs(p.vx) > 1 && Math.abs(actualVx) < Math.abs(p.vx) * 0.25) {
+    if (blockedX) {
       p.vx = actualVx;
     }
-    if (Math.abs(p.vy) > 1 && Math.abs(actualVy) < Math.abs(p.vy) * 0.25) {
+    if (blockedY) {
       p.vy = actualVy;
     }
 
@@ -1543,6 +1629,10 @@
             "The security guard caught you and drained your remaining health."
           );
           if (state.phase !== "playing") return;
+          if (getCollectedPackages().length > 0) {
+            damageCarriedPackages(10, "GUARD BUMP!", "collision");
+            if (state.phase !== "playing") return;
+          }
         }
       }
     }
@@ -1615,10 +1705,24 @@
     const total = state.packages.length;
     const collected = getCollectedPackages().length;
     const condState = getPackageConditionState();
+    const cargoPct = getCargoHealthPct();
 
     pkgCountEl.textContent = `${collected}/${total}`;
     pkgStatusBadge.dataset.state = condState;
     pkgStatusBadge.textContent = getConditionLabel(condState);
+
+    if (cargoPct === null) {
+      pkgHpFillEl.style.width = "0%";
+      pkgHpFillEl.dataset.state = "empty";
+      pkgHpValueEl.textContent = "--";
+      pkgHpValueEl.dataset.state = "empty";
+    } else {
+      const barState = state.player && state.player.delivered ? "delivered" : getPkgStateFromHealth(cargoPct);
+      pkgHpFillEl.style.width = `${cargoPct}%`;
+      pkgHpFillEl.dataset.state = barState;
+      pkgHpValueEl.textContent = `${cargoPct}%`;
+      pkgHpValueEl.dataset.state = barState;
+    }
 
     const pipEls = pkgPipsEl.querySelectorAll(".pkg-pip");
     state.packages.forEach((pkg, idx) => {
@@ -1626,20 +1730,14 @@
       if (!pip) return;
       if (pkg.delivered) pip.dataset.state = "delivered";
       else if (!pkg.collected) pip.dataset.state = "empty";
-      else if (pkg.hits >= 2) pip.dataset.state = "cracked";
-      else if (pkg.hits === 1) pip.dataset.state = "bruised";
-      else pip.dataset.state = "intact";
+      else pip.dataset.state = getPkgStateFromHealth(pkg.health);
     });
 
     if (state.player && state.player.delivered) {
+      const finalPct = cargoPct ?? 100;
       objectiveText.innerHTML = `MISSION COMPLETE: All <strong>${total}/${total}</strong> fragile packages delivered (${getConditionLabel(
-        getPackageConditionState() === "delivered"
-          ? (() => {
-              const mh = Math.max(...state.packages.map((p) => p.hits));
-              return mh >= 2 ? "cracked" : mh === 1 ? "bruised" : "intact";
-            })()
-          : condState
-      )}).`;
+        getPkgStateFromHealth(finalPct)
+      )} ${finalPct}%).`;
     } else if (state.alertState === "alert") {
       objectiveText.innerHTML = `EVADE! Break line of sight behind crates and protect your fragile cargo.`;
     } else if (collected >= total) {
@@ -2214,8 +2312,10 @@
         ctx.strokeRect(-4.5, -6.5, 9, 13);
       } else {
         // Loaded fragile parcel pack
-        ctx.fillStyle = cond === "cracked" ? "#b91c1c" : cond === "bruised" ? "#c2410c" : "#d97706";
-        ctx.strokeStyle = cond === "cracked" ? "#fca5a5" : "#fde68a";
+        const isBad = cond === "cracked" || cond === "critical" || cond === "ruined";
+        const isWarn = cond === "scuffed";
+        ctx.fillStyle = isBad ? "#b91c1c" : isWarn ? "#c2410c" : "#d97706";
+        ctx.strokeStyle = isBad ? "#fca5a5" : "#fde68a";
         ctx.lineWidth = 1.4;
         ctx.fillRect(-5.5 - carriedCount * 0.8, -7.5, 10 + carriedCount * 0.8, 15);
         ctx.strokeRect(-5.5 - carriedCount * 0.8, -7.5, 10 + carriedCount * 0.8, 15);
@@ -2225,7 +2325,13 @@
         // Individual carried slot indicator dots
         for (let i = 0; i < carriedCount; i++) {
           const pkg = carried[i];
-          ctx.fillStyle = pkg.hits >= 2 ? "#fca5a5" : pkg.hits === 1 ? "#fdba74" : "#6ee7b7";
+          const st = getPkgStateFromHealth(pkg.health);
+          ctx.fillStyle =
+            st === "critical" || st === "ruined" || st === "cracked"
+              ? "#fca5a5"
+              : st === "scuffed"
+              ? "#fcd34d"
+              : "#6ee7b7";
           ctx.beginPath();
           ctx.arc(-1, -4.5 + i * 4.5, 1.5, 0, Math.PI * 2);
           ctx.fill();
@@ -2315,6 +2421,26 @@
         ctx.fillStyle = "#bae6fd";
         ctx.textAlign = "center";
         ctx.fillText("HIDDEN", p.x, p.y - 25);
+        ctx.restore();
+      }
+    }
+
+    // In-world mini package health bar briefly displayed after impacts or jolts
+    if (state.phase === "playing" && state.pkgBarTimer > 0) {
+      const cargoPct = getCargoHealthPct();
+      if (cargoPct !== null) {
+        const bw = 38;
+        const bh = 5;
+        const bx = p.x - bw / 2;
+        const by = p.y + PLAYER_RADIUS + 8;
+        const alpha = clamp(state.pkgBarTimer / 0.5, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+        ctx.fillStyle =
+          cargoPct < 25 ? "#ef4444" : cargoPct < 50 ? "#f97316" : cargoPct < 80 ? "#fbbf24" : "#34d399";
+        ctx.fillRect(bx, by, (bw * cargoPct) / 100, bh);
         ctx.restore();
       }
     }
