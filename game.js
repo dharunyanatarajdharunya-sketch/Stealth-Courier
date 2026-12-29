@@ -90,12 +90,23 @@
     { x: 1024, y: 178, w: 64, h: 364 },
   ];
 
-  // Low-light shadow pockets (halves detection fill speed when sneaking/standing inside)
+  // Hiding areas placed behind boxes (crates), walls, and storage shelves (racks)
   const SHADOW_ZONES = [
-    { x: 472, y: 174, w: 142, h: 46 },
-    { x: 472, y: 500, w: 142, h: 46 },
-    { x: 884, y: 278, w: 56, h: 164 },
-    { x: 264, y: 444, w: 64, h: 82 },
+    // Behind walls
+    { x: 266, y: 392, w: 66, h: 48, coverType: "WALL" },
+    { x: 472, y: 118, w: 72, h: 32, coverType: "WALL" },
+    { x: 472, y: 500, w: 142, h: 46, coverType: "WALL" },
+    { x: 884, y: 278, w: 56, h: 164, coverType: "WALL" },
+
+    // Behind boxes / crates
+    { x: 306, y: 324, w: 50, h: 74, coverType: "BOX" },
+    { x: 774, y: 330, w: 50, h: 60, coverType: "BOX" },
+    { x: 1018, y: 244, w: 46, h: 48, coverType: "BOX" },
+
+    // Behind storage shelves / racks
+    { x: 344, y: 134, w: 96, h: 44, coverType: "SHELF" },
+    { x: 522, y: 290, w: 108, h: 38, coverType: "SHELF" },
+    { x: 522, y: 392, w: 108, h: 38, coverType: "SHELF" },
   ];
 
   // Metal grate acoustic hazards (walking briskly or dashing emits a noise ring)
@@ -442,15 +453,37 @@
     fctx.fillText("ENTRY BAY", ENTRY_ZONE.x + ENTRY_ZONE.w / 2, ENTRY_ZONE.y + 18);
     fctx.restore();
 
-    // Shadow pockets
+    // Hiding areas behind boxes, walls, and shelves (baked base shadow weave)
     for (const sz of SHADOW_ZONES) {
-      fctx.fillStyle = "rgba(6, 10, 16, 0.46)";
+      fctx.fillStyle = "rgba(8, 16, 28, 0.56)";
       fctx.fillRect(sz.x, sz.y, sz.w, sz.h);
-      fctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
-      fctx.lineWidth = 1;
-      fctx.setLineDash([4, 5]);
+
+      // Subtle diagonal shadow hatching so hiding zones stand out immediately
+      fctx.save();
+      fctx.beginPath();
+      fctx.rect(sz.x, sz.y, sz.w, sz.h);
+      fctx.clip();
+      fctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
+      fctx.lineWidth = 4;
+      for (let sx = sz.x - sz.h; sx < sz.x + sz.w + sz.h; sx += 14) {
+        fctx.beginPath();
+        fctx.moveTo(sx, sz.y);
+        fctx.lineTo(sx + sz.h, sz.y + sz.h);
+        fctx.stroke();
+      }
+      fctx.restore();
+
+      fctx.strokeStyle = "rgba(56, 189, 248, 0.3)";
+      fctx.lineWidth = 1.4;
+      fctx.setLineDash([5, 4]);
       fctx.strokeRect(sz.x + 1, sz.y + 1, sz.w - 2, sz.h - 2);
       fctx.setLineDash([]);
+
+      // Small corner label indicating hiding cover type
+      fctx.font = "700 8px ui-monospace, Consolas, monospace";
+      fctx.fillStyle = "rgba(125, 211, 252, 0.42)";
+      fctx.textAlign = "center";
+      fctx.fillText(`HIDE•${sz.coverType}`, sz.x + sz.w / 2, sz.y + sz.h / 2 + 3);
     }
 
     // Metal noise grates
@@ -613,6 +646,8 @@
       damageTickTimer: 0,
       sneaking: false,
       inShadow: false,
+      isHidden: false,
+      hideCoverType: null,
       onGrate: false,
       dashTimer: 0,
       dashCooldown: 0,
@@ -1048,12 +1083,12 @@
 
   function canSeePlayer(ox, oy, angle, fov, range) {
     const p = state.player;
+    // Hiding areas behind boxes, walls, and storage shelves conceal the player from guard vision
+    if (p.isHidden) return false;
     const dx = p.x - ox;
     const dy = p.y - oy;
     const dist = Math.hypot(dx, dy);
-    // Slightly shorter effective detection distance inside shadow pockets while sneaking
-    const effectiveRange = p.inShadow && p.sneaking ? range * 0.62 : p.inShadow ? range * 0.8 : range;
-    if (dist > effectiveRange) return false;
+    if (dist > range) return false;
     const toPlayer = Math.atan2(dy, dx);
     if (Math.abs(angleDiff(angle, toPlayer)) > fov * 0.5) return false;
     return hasLineOfSight(ox, oy, p.x, p.y);
@@ -1200,7 +1235,18 @@
       p.vy = actualVy;
     }
 
-    p.inShadow = SHADOW_ZONES.some((sz) => pointInRect(p.x, p.y, sz));
+    const activeHideZone = SHADOW_ZONES.find((sz) => pointInRect(p.x, p.y, sz)) || null;
+    p.inShadow = Boolean(activeHideZone);
+    p.hideCoverType = activeHideZone ? activeHideZone.coverType : null;
+
+    // Player is hidden inside hiding zones unless a guard is right beside them (< 54px)
+    const guardTooClose = state.guards.some((g) => Math.hypot(g.x - p.x, g.y - p.y) < 54);
+    const wasHidden = p.isHidden;
+    p.isHidden = p.inShadow && !guardTooClose;
+    if (!wasHidden && p.isHidden && state.phase === "playing") {
+      addFloatingText(p.x, p.y - 26, `HIDDEN (${p.hideCoverType})`, "#7dd3fc");
+    }
+
     p.onGrate = NOISE_GRATES.some((gr) => pointInRect(p.x, p.y, gr));
 
     // Smooth walking animation blend (ramps cleanly between idle and full stride)
@@ -1398,7 +1444,8 @@
           }
         }
       } else {
-        g.suspicion = Math.max(0, g.suspicion - dt * (g.mode === "alert" ? 0.24 : 0.34));
+        const coolRate = p.isHidden ? 0.58 : g.mode === "alert" ? 0.24 : 0.34;
+        g.suspicion = Math.max(0, g.suspicion - dt * coolRate);
         if (g.mode === "alert" && g.investigateTimer <= 0 && g.suspicion < 0.45) {
           g.mode = "patrol";
           g.investigatePos = null;
@@ -1547,8 +1594,23 @@
     hpValue.textContent = String(hp);
     hpValue.dataset.state = hpState;
 
-    alertPill.dataset.state = state.alertState;
-    alertLabel.textContent = state.alertState.toUpperCase();
+    const hudPillState =
+      state.alertState === "alert"
+        ? "alert"
+        : state.alertState === "caution"
+        ? "caution"
+        : state.player && state.player.isHidden
+        ? "hidden"
+        : "stealth";
+    alertPill.dataset.state = hudPillState;
+    alertLabel.textContent =
+      hudPillState === "alert"
+        ? "DETECTED"
+        : hudPillState === "hidden"
+        ? "HIDDEN"
+        : hudPillState === "caution"
+        ? "CAUTION"
+        : "STEALTH";
 
     const total = state.packages.length;
     const collected = getCollectedPackages().length;
@@ -1582,10 +1644,10 @@
       objectiveText.innerHTML = `EVADE! Break line of sight behind crates and protect your fragile cargo.`;
     } else if (collected >= total) {
       objectiveText.innerHTML = `ALL <strong>${total}/${total}</strong> COLLECTED — Deliver gently to the glowing <strong>DROP ZONE</strong> (avoid wall dashes).`;
-    } else if (state.player && state.player.inShadow) {
-      objectiveText.innerHTML = `IN SHADOW — Collect <strong>${total - collected} more</strong> fragile package${
+    } else if (state.player && state.player.isHidden) {
+      objectiveText.innerHTML = `<strong>HIDDEN</strong> (${state.player.hideCoverType} cover) — Guard cannot see you. Collect <strong>${total - collected} more</strong> package${
         total - collected === 1 ? "" : "s"
-      } (touch or <kbd>E</kbd>).`;
+      } or slip east.`;
     } else {
       objectiveText.innerHTML = `OBJECTIVE: Collect <strong>${total - collected} more</strong> fragile package${
         total - collected === 1 ? "" : "s"
@@ -1609,8 +1671,9 @@
     // 1. Baked concrete warehouse floor, walkways, markings & ambient lights
     ctx.drawImage(floorCanvas, 0, 0);
 
-    // 2. Animated Delivery Drop Zone & Guard Patrol Route Marker
+    // 2. Animated Delivery Drop Zone, Active Hiding Highlight & Guard Patrol Route
     drawDropZone();
+    drawActiveHidingHighlight();
     drawGuardPatrolPaths();
 
     // 3. Noise ripples on the floor
@@ -2062,15 +2125,24 @@
     const armSwing = (p.sneaking ? 3.2 : 5.4) * blend;
     const bodyTwist = walkSin * 0.08 * blend;
 
-    // Shadow concealment ring
-    if (p.inShadow) {
-      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.5;
+    // Visual stealth tint when hidden behind box, wall, or storage shelf
+    if (p.isHidden) {
+      ctx.globalAlpha = 0.68;
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.5);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.58 + pulse * 0.35})`;
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, PLAYER_RADIUS + 8, 0, Math.PI * 2);
+      ctx.arc(0, 0, PLAYER_RADIUS + 9, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
+    } else if (state.alertState === "alert" && state.phase === "playing") {
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 10);
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.65 + pulse * 0.35})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, PLAYER_RADIUS + 8 + pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     // Ground contact shadow (shifts subtly with walk bob)
@@ -2079,8 +2151,8 @@
     ctx.ellipse(
       3,
       5 + bob * 0.4,
-      (p.sneaking ? PLAYER_RADIUS - 1.5 : PLAYER_RADIUS + 0.5) + (isDashing ? 2.5 : 0),
-      p.sneaking ? PLAYER_RADIUS - 2 : PLAYER_RADIUS - 0.5,
+      (p.sneaking || p.isHidden ? PLAYER_RADIUS - 1.5 : PLAYER_RADIUS + 0.5) + (isDashing ? 2.5 : 0),
+      p.sneaking || p.isHidden ? PLAYER_RADIUS - 2 : PLAYER_RADIUS - 0.5,
       p.angle,
       0,
       Math.PI * 2
@@ -2089,7 +2161,7 @@
 
     // Rotate toward facing direction with slight torso twist during stride
     ctx.rotate(p.angle + bodyTwist);
-    const baseScale = p.sneaking ? 0.9 : 1;
+    const baseScale = p.isHidden ? 0.85 : p.sneaking ? 0.9 : 1;
     const stretchX = isDashing ? 1.12 : 1 + bob * 0.025;
     const stretchY = isDashing ? 0.9 : 1 - bob * 0.02 + breathe * 0.025;
     ctx.scale(baseScale * stretchX, baseScale * stretchY);
@@ -2218,6 +2290,35 @@
 
     ctx.restore();
 
+    // Clear overhead status badge on player (HIDDEN vs DETECTED)
+    if (state.phase === "playing") {
+      if (state.alertState === "alert") {
+        ctx.save();
+        ctx.fillStyle = "rgba(127, 29, 29, 0.92)";
+        ctx.strokeStyle = "#fca5a5";
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(p.x - 32, p.y - 36, 64, 15);
+        ctx.strokeRect(p.x - 32, p.y - 36, 64, 15);
+        ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = "#fee2e2";
+        ctx.textAlign = "center";
+        ctx.fillText("DETECTED!", p.x, p.y - 25.5);
+        ctx.restore();
+      } else if (p.isHidden) {
+        ctx.save();
+        ctx.fillStyle = "rgba(8, 47, 73, 0.92)";
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(p.x - 26, p.y - 35, 52, 14);
+        ctx.strokeRect(p.x - 26, p.y - 35, 52, 14);
+        ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = "#bae6fd";
+        ctx.textAlign = "center";
+        ctx.fillText("HIDDEN", p.x, p.y - 25);
+        ctx.restore();
+      }
+    }
+
     // Dash cooldown arc beneath feet when recharging
     if (p.dashCooldown > 0) {
       const ratio = 1 - p.dashCooldown / DASH_COOLDOWN;
@@ -2229,6 +2330,31 @@
       ctx.stroke();
       ctx.restore();
     }
+  }
+
+  function drawActiveHidingHighlight() {
+    const p = state.player;
+    if (!p) return;
+    const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.2);
+
+    ctx.save();
+    for (const sz of SHADOW_ZONES) {
+      const inside = pointInRect(p.x, p.y, sz);
+      if (!inside) continue;
+
+      // Active concealment glow inside the occupied hiding area
+      ctx.fillStyle = p.isHidden
+        ? `rgba(56, 189, 248, ${0.14 + pulse * 0.08})`
+        : "rgba(245, 158, 11, 0.14)";
+      ctx.fillRect(sz.x, sz.y, sz.w, sz.h);
+
+      ctx.strokeStyle = p.isHidden
+        ? `rgba(125, 211, 252, ${0.65 + pulse * 0.3})`
+        : "rgba(251, 191, 36, 0.72)";
+      ctx.lineWidth = 2.2;
+      ctx.strokeRect(sz.x + 1, sz.y + 1, sz.w - 2, sz.h - 2);
+    }
+    ctx.restore();
   }
 
   function drawGuardPatrolPaths() {

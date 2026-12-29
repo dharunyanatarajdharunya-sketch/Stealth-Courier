@@ -134,6 +134,13 @@ body {
   box-shadow: 0 0 8px currentColor;
 }
 
+.stat-pill[data-state="hidden"] {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.18);
+  color: #bae6fd;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.28);
+}
+
 .stat-pill[data-state="caution"] {
   border-color: rgba(245, 158, 11, 0.55);
   background: var(--amber-soft);
