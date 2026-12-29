@@ -75,44 +75,12 @@
   // ========================================================================
 
   const ENTRY_ZONE = { x: 34, y: 286, w: 136, h: 148 };
-  // Three dedicated color-coded delivery destinations matched to PKG-1, PKG-2, and PKG-3
+  // Four dedicated color-coded delivery destinations matched to PKG-1..PKG-4
   const DELIVERY_BAYS = [
-    {
-      id: "d1",
-      pkgId: "p1",
-      label: "BAY-A",
-      short: "A",
-      color: "#38bdf8",
-      rgb: "56, 189, 248",
-      x: 1106,
-      y: 138,
-      w: 116,
-      h: 98,
-    },
-    {
-      id: "d2",
-      pkgId: "p2",
-      label: "BAY-B",
-      short: "B",
-      color: "#10b981",
-      rgb: "16, 185, 129",
-      x: 1106,
-      y: 311,
-      w: 116,
-      h: 98,
-    },
-    {
-      id: "d3",
-      pkgId: "p3",
-      label: "BAY-C",
-      short: "C",
-      color: "#a855f7",
-      rgb: "168, 85, 247",
-      x: 1106,
-      y: 484,
-      w: 116,
-      h: 98,
-    },
+    { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1106, y: 96, w: 116, h: 86 },
+    { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1106, y: 224, w: 116, h: 86 },
+    { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1106, y: 352, w: 116, h: 86 },
+    { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1106, y: 480, w: 116, h: 86 },
   ];
   const PLAYER_SPAWN = { x: 96, y: 360 };
 
@@ -254,9 +222,10 @@
     entryZone: { x: 34, y: 466, w: 136, h: 148 },
     playerSpawn: { x: 96, y: 540 },
     deliveryBays: [
-      { id: "d1", pkgId: "p1", label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 186, w: 116, h: 98 },
-      { id: "d2", pkgId: "p2", label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 491, w: 116, h: 98 },
-      { id: "d3", pkgId: "p3", label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 796, w: 116, h: 98 },
+      { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 130, w: 116, h: 86 },
+      { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 315, w: 116, h: 86 },
+      { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 500, w: 116, h: 86 },
+      { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1756, y: 685, w: 116, h: 86 },
     ],
     walkways: [
       // West receiving & main central freight spine
@@ -419,9 +388,10 @@
       sectorLabel: "LVL 1 • DEPOT-04",
       layout: LVL1_LAYOUT,
       packages: [
-        { id: "p1", bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
-        { id: "p2", bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 658, y: 360, label: "PKG-2", zone: "Freight Lane" },
-        { id: "p3", bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 574, y: 620, label: "PKG-3", zone: "South Bay" },
+        { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
+        { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 658, y: 360, label: "PKG-2", zone: "Freight Lane" },
+        { id: "p3", order: 3, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 574, y: 620, label: "PKG-3", zone: "South Bay" },
+        { id: "p4", order: 4, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 932, y: 360, label: "PKG-4", zone: "East Vault" },
       ],
       guards: [
         {
@@ -500,9 +470,10 @@
       sectorLabel: "LVL 2 • DEPOT-09",
       layout: LVL2_LAYOUT,
       packages: [
-        { id: "p1", bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 710, y: 260, label: "PKG-1", zone: "Storage Room A" },
-        { id: "p2", bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
-        { id: "p3", bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 710, y: 820, label: "PKG-3", zone: "Storage Room B" },
+        { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 710, y: 260, label: "PKG-1", zone: "Storage Room A" },
+        { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
+        { id: "p3", order: 3, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 710, y: 820, label: "PKG-3", zone: "Storage Room B" },
+        { id: "p4", order: 4, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 1580, y: 540, label: "PKG-4", zone: "Restricted Vault" },
       ],
       guards: [
         {
@@ -1062,6 +1033,8 @@
     joltCooldown: 0,
     pkgBarTimer: 0,
     dropWarnTimer: 0,
+    orderWarnTimer: 0,
+    deliveryAnims: [],
     floatingTexts: [],
     ripples: [],
     particles: [],
@@ -1252,8 +1225,27 @@
     });
   }
 
+  function getNextCollectOrder() {
+    const next = state.packages.find((pkg) => !pkg.collected);
+    return next ? next.order : null;
+  }
+
+  function getNextDeliverOrder() {
+    const next = state.packages.find((pkg) => !pkg.delivered);
+    return next ? next.order : null;
+  }
+
   function collectPackage(pkg) {
     if (!pkg || pkg.collected) return;
+    const expectedOrder = getNextCollectOrder();
+    if (expectedOrder !== null && pkg.order !== expectedOrder) {
+      if (state.orderWarnTimer <= 0) {
+        state.orderWarnTimer = 1.6;
+        sfx.lockedDrop();
+        addFloatingText(pkg.x, pkg.y - 24, `COLLECT PKG-${expectedOrder} FIRST!`, "#fca5a5");
+      }
+      return;
+    }
     pkg.collected = true;
     sfx.pickup();
 
@@ -1401,6 +1393,8 @@
     state.joltCooldown = 0;
     state.pkgBarTimer = 0;
     state.dropWarnTimer = 0;
+    state.orderWarnTimer = 0;
+    state.deliveryAnims = [];
     state.player = createPlayer();
     state.camX = clamp(state.player.x - VIEW_W / 2, 0, Math.max(0, state.worldW - VIEW_W));
     state.camY = clamp(state.player.y - VIEW_H / 2, 0, Math.max(0, state.worldH - VIEW_H));
@@ -1724,6 +1718,13 @@
     if (state.joltCooldown > 0) state.joltCooldown = Math.max(0, state.joltCooldown - dt);
     if (state.pkgBarTimer > 0) state.pkgBarTimer = Math.max(0, state.pkgBarTimer - dt);
     if (state.dropWarnTimer > 0) state.dropWarnTimer = Math.max(0, state.dropWarnTimer - dt);
+    if (state.orderWarnTimer > 0) state.orderWarnTimer = Math.max(0, state.orderWarnTimer - dt);
+
+    for (let i = state.deliveryAnims.length - 1; i >= 0; i--) {
+      const anim = state.deliveryAnims[i];
+      anim.life -= dt;
+      if (anim.life <= 0) state.deliveryAnims.splice(i, 1);
+    }
 
     // Update floating status texts
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
@@ -2043,9 +2044,33 @@
       const matchingPkg = state.packages.find((pkg) => pkg.id === bay.pkgId);
       if (!matchingPkg || matchingPkg.delivered) continue;
 
+      const expectedDeliver = getNextDeliverOrder();
       if (matchingPkg.collected && matchingPkg.health > 0) {
+        if (expectedDeliver !== null && matchingPkg.order !== expectedDeliver) {
+          if (state.dropWarnTimer <= 0) {
+            state.dropWarnTimer = 1.6;
+            sfx.lockedDrop();
+            const expectedBay = state.layout.deliveryBays.find((b) => b.order === expectedDeliver);
+            addFloatingText(
+              bay.x + bay.w / 2,
+              bay.y - 8,
+              `DELIVER TO ${expectedBay ? expectedBay.label : "BAY-A"} FIRST!`,
+              "#fca5a5"
+            );
+          }
+          continue;
+        }
         matchingPkg.delivered = true;
         sfx.pickup();
+        state.deliveryAnims.push({
+          x: bay.x + bay.w / 2,
+          y: bay.y + bay.h / 2,
+          color: bay.color,
+          rgb: bay.rgb,
+          label: `${bay.label} CONFIRMED`,
+          life: 1.15,
+          maxLife: 1.15,
+        });
         addFloatingText(
           bay.x + bay.w / 2,
           bay.y - 8,
@@ -2455,8 +2480,9 @@
     // 1. Baked concrete warehouse floor, walkways, markings & ambient lights
     ctx.drawImage(floorCanvas, 0, 0);
 
-    // 2. Animated Delivery Bays, Moving Platforms, Active Hiding Highlight & Guard Patrol Route
+    // 2. Animated Delivery Bays, Delivery Confirmation FX, Moving Platforms, Active Hiding Highlight & Guard Patrol Route
     drawDropZone();
+    drawDeliveryAnimations();
     drawMovingPlatforms();
     drawActiveHidingHighlight();
     drawGuardPatrolPaths();
@@ -2645,6 +2671,41 @@
     }
   }
 
+  function drawDeliveryAnimations() {
+    for (const anim of state.deliveryAnims) {
+      const progress = 1 - anim.life / anim.maxLife;
+      const alpha = clamp(anim.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding confirmation shockwave rings
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const p = clamp(progress - rIdx * 0.16, 0, 1);
+        if (p <= 0) continue;
+        const radius = 16 + p * 68;
+        ctx.strokeStyle = anim.color;
+        ctx.lineWidth = 3.5 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(anim.x, anim.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Confirmation stamp pill
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(anim.x - 52, anim.y - 11, 104, 22);
+      ctx.strokeRect(anim.x - 52, anim.y - 11, 104, 22);
+
+      ctx.font = "800 9.5px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`✓ ${anim.label}`, anim.x, anim.y + 0.5);
+      ctx.restore();
+    }
+  }
+
   function drawVisionCone(ox, oy, angle, fov, range, coneState, steps) {
     const startAngle = angle - fov * 0.5;
     ctx.save();
@@ -2771,6 +2832,41 @@
         ctx.fillText("[E] COLLECT", 0, -21 - bob * 0.6);
       }
 
+      ctx.restore();
+    }
+  }
+
+  function drawDeliveryAnimations() {
+    for (const anim of state.deliveryAnims) {
+      const progress = 1 - anim.life / anim.maxLife;
+      const alpha = clamp(anim.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding confirmation shockwave rings
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const p = clamp(progress - rIdx * 0.16, 0, 1);
+        if (p <= 0) continue;
+        const radius = 16 + p * 68;
+        ctx.strokeStyle = anim.color;
+        ctx.lineWidth = 3.5 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(anim.x, anim.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Confirmation stamp pill
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(anim.x - 52, anim.y - 11, 104, 22);
+      ctx.strokeRect(anim.x - 52, anim.y - 11, 104, 22);
+
+      ctx.font = "800 9.5px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`✓ ${anim.label}`, anim.x, anim.y + 0.5);
       ctx.restore();
     }
   }
@@ -2920,6 +3016,41 @@
     }
   }
 
+  function drawDeliveryAnimations() {
+    for (const anim of state.deliveryAnims) {
+      const progress = 1 - anim.life / anim.maxLife;
+      const alpha = clamp(anim.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding confirmation shockwave rings
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const p = clamp(progress - rIdx * 0.16, 0, 1);
+        if (p <= 0) continue;
+        const radius = 16 + p * 68;
+        ctx.strokeStyle = anim.color;
+        ctx.lineWidth = 3.5 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(anim.x, anim.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Confirmation stamp pill
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(anim.x - 52, anim.y - 11, 104, 22);
+      ctx.strokeRect(anim.x - 52, anim.y - 11, 104, 22);
+
+      ctx.font = "800 9.5px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`✓ ${anim.label}`, anim.x, anim.y + 0.5);
+      ctx.restore();
+    }
+  }
+
   function drawMovingPlatforms() {
     for (const mp of state.movingPlatforms) {
       ctx.save();
@@ -2946,6 +3077,41 @@
       ctx.fillText(mp.dir >= 0 ? ">>>" : "<<<", cx, cy - 4);
       ctx.fillStyle = "rgba(226, 232, 240, 0.72)";
       ctx.fillText(mp.label, cx, cy + 10);
+      ctx.restore();
+    }
+  }
+
+  function drawDeliveryAnimations() {
+    for (const anim of state.deliveryAnims) {
+      const progress = 1 - anim.life / anim.maxLife;
+      const alpha = clamp(anim.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding confirmation shockwave rings
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const p = clamp(progress - rIdx * 0.16, 0, 1);
+        if (p <= 0) continue;
+        const radius = 16 + p * 68;
+        ctx.strokeStyle = anim.color;
+        ctx.lineWidth = 3.5 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(anim.x, anim.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Confirmation stamp pill
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(anim.x - 52, anim.y - 11, 104, 22);
+      ctx.strokeRect(anim.x - 52, anim.y - 11, 104, 22);
+
+      ctx.font = "800 9.5px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`✓ ${anim.label}`, anim.x, anim.y + 0.5);
       ctx.restore();
     }
   }
@@ -2987,6 +3153,41 @@
       ctx.arc(sd.x + sd.w / 2, sd.y + 6, 4, 0, Math.PI * 2);
       ctx.arc(sd.x + sd.w / 2, sd.y + sd.h - 6, 4, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawDeliveryAnimations() {
+    for (const anim of state.deliveryAnims) {
+      const progress = 1 - anim.life / anim.maxLife;
+      const alpha = clamp(anim.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding confirmation shockwave rings
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const p = clamp(progress - rIdx * 0.16, 0, 1);
+        if (p <= 0) continue;
+        const radius = 16 + p * 68;
+        ctx.strokeStyle = anim.color;
+        ctx.lineWidth = 3.5 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(anim.x, anim.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Confirmation stamp pill
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(anim.x - 52, anim.y - 11, 104, 22);
+      ctx.strokeRect(anim.x - 52, anim.y - 11, 104, 22);
+
+      ctx.font = "800 9.5px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`✓ ${anim.label}`, anim.x, anim.y + 0.5);
       ctx.restore();
     }
   }
@@ -3239,6 +3440,41 @@
       ctx.beginPath();
       ctx.arc(p.x, p.y, PLAYER_RADIUS + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawDeliveryAnimations() {
+    for (const anim of state.deliveryAnims) {
+      const progress = 1 - anim.life / anim.maxLife;
+      const alpha = clamp(anim.life / 0.45, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Expanding confirmation shockwave rings
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        const p = clamp(progress - rIdx * 0.16, 0, 1);
+        if (p <= 0) continue;
+        const radius = 16 + p * 68;
+        ctx.strokeStyle = anim.color;
+        ctx.lineWidth = 3.5 * (1 - p);
+        ctx.beginPath();
+        ctx.arc(anim.x, anim.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Confirmation stamp pill
+      ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+      ctx.strokeStyle = anim.color;
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(anim.x - 52, anim.y - 11, 104, 22);
+      ctx.strokeRect(anim.x - 52, anim.y - 11, 104, 22);
+
+      ctx.font = "800 9.5px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#ffffff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`✓ ${anim.label}`, anim.x, anim.y + 0.5);
       ctx.restore();
     }
   }
