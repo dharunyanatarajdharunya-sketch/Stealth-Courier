@@ -6,9 +6,9 @@
 (() => {
   "use strict";
 
-  // Logical coordinate system (16:9, scaled cleanly via CSS + DPR)
-  const WORLD_W = 1280;
-  const WORLD_H = 720;
+  // Viewport dimensions (16:9, scaled cleanly via CSS + DPR)
+  const VIEW_W = 1280;
+  const VIEW_H = 720;
   const WALL_T = 28;
 
   // Player tuning
@@ -166,10 +166,10 @@
   // Structural walls (block movement & vision)
   const WALLS = [
     // Perimeter walls
-    { x: 0, y: 0, w: WORLD_W, h: WALL_T, kind: "wall" },
-    { x: 0, y: WORLD_H - WALL_T, w: WORLD_W, h: WALL_T, kind: "wall" },
-    { x: 0, y: 0, w: WALL_T, h: WORLD_H, kind: "wall" },
-    { x: WORLD_W - WALL_T, y: 0, w: WALL_T, h: WORLD_H, kind: "wall" },
+    { x: 0, y: 0, w: 1280, h: WALL_T, kind: "wall" },
+    { x: 0, y: 720 - WALL_T, w: 1280, h: WALL_T, kind: "wall" },
+    { x: 0, y: 0, w: WALL_T, h: 720, kind: "wall" },
+    { x: 1280 - WALL_T, y: 0, w: WALL_T, h: 720, kind: "wall" },
 
     // West entry baffle walls (gaps at y:190..280 and y:440..530)
     { x: 240, y: WALL_T, w: 24, h: 162, kind: "wall" },
@@ -222,19 +222,192 @@
     { x: 1216, y: 622, r: 14, color: "#b45309" },
   ];
 
-  // Combined solid AABBs for collision & raycasting
-  const SOLID_RECTS = [...WALLS, ...OBSTACLES];
+  // Combined solid AABBs & occluder segments are rebuilt per level in rebuildLevelGeometry()
+  const LVL1_LAYOUT = {
+    worldW: 1280,
+    worldH: 720,
+    entryZone: ENTRY_ZONE,
+    playerSpawn: PLAYER_SPAWN,
+    deliveryBays: DELIVERY_BAYS,
+    walkways: WALKWAYS,
+    shadowZones: SHADOW_ZONES,
+    noiseGrates: NOISE_GRATES,
+    restrictedZones: [],
+    roomLabels: [
+      { text: "NORTH WING • SEC-A", x: 575, y: 52 },
+      { text: "MAIN FREIGHT LANE", x: 620, y: 314 },
+      { text: "SOUTH BAY • SEC-C", x: 575, y: 678 },
+      { text: "EAST VAULT", x: 1044, y: 168 },
+    ],
+    walls: WALLS,
+    obstacles: OBSTACLES,
+    drums: DRUMS,
+    movingPlatforms: [],
+    securityDoors: [],
+  };
 
-  // Precomputed segments for fast 2D raycasting (vision cones clipped accurately by walls & obstacles)
-  const OCCLUDER_SEGMENTS = [];
-  for (const r of SOLID_RECTS) {
-    OCCLUDER_SEGMENTS.push(
-      { x1: r.x, y1: r.y, x2: r.x + r.w, y2: r.y },
-      { x1: r.x + r.w, y1: r.y, x2: r.x + r.w, y2: r.y + r.h },
-      { x1: r.x + r.w, y1: r.y + r.h, x2: r.x, y2: r.y + r.h },
-      { x1: r.x, y1: r.y + r.h, x2: r.x, y2: r.y }
-    );
-  }
+  // Level 2: Larger 1920x1080 Warehouse with corridors, storage rooms, restricted areas,
+  // moving platforms, security doors, and 14 hiding locations
+  const LVL2_LAYOUT = {
+    worldW: 1920,
+    worldH: 1080,
+    entryZone: { x: 34, y: 466, w: 136, h: 148 },
+    playerSpawn: { x: 96, y: 540 },
+    deliveryBays: [
+      { id: "d1", pkgId: "p1", label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 186, w: 116, h: 98 },
+      { id: "d2", pkgId: "p2", label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 491, w: 116, h: 98 },
+      { id: "d3", pkgId: "p3", label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 796, w: 116, h: 98 },
+    ],
+    walkways: [
+      // West receiving & main central freight spine
+      { x: 170, y: 504, w: 1586, h: 72 },
+      // West corridor
+      { x: 256, y: 84, w: 54, h: 912 },
+      // North corridor & Storage Room A
+      { x: 256, y: 84, w: 1010, h: 58 },
+      { x: 460, y: 142, w: 52, h: 240 },
+      { x: 920, y: 142, w: 52, h: 240 },
+      // South corridor & Storage Room B
+      { x: 256, y: 938, w: 1010, h: 58 },
+      { x: 460, y: 698, w: 52, h: 240 },
+      { x: 920, y: 698, w: 52, h: 240 },
+      // Central conveyor hall vertical connectors
+      { x: 640, y: 380, w: 56, h: 320 },
+      { x: 1120, y: 380, w: 56, h: 320 },
+      // East restricted vault spine & bay approach
+      { x: 1360, y: 140, w: 56, h: 800 },
+      { x: 1360, y: 204, w: 396, h: 56 },
+      { x: 1360, y: 820, w: 396, h: 56 },
+      { x: 1640, y: 186, w: 68, h: 708 },
+    ],
+    restrictedZones: [
+      { x: 1294, y: 28, w: 598, h: 1024, label: "RESTRICTED SECURITY VAULT" },
+      { x: 410, y: 382, w: 840, h: 316, label: "AUTOMATED CONVEYOR HALL" },
+    ],
+    roomLabels: [
+      { text: "STORAGE ROOM A", x: 690, y: 64 },
+      { text: "NORTH CORRIDOR", x: 355, y: 64 },
+      { text: "CONVEYOR HALL • MOVING PLATFORMS", x: 830, y: 406 },
+      { text: "STORAGE ROOM B", x: 690, y: 1018 },
+      { text: "SOUTH CORRIDOR", x: 355, y: 1018 },
+      { text: "RESTRICTED VAULT • SEC-09", x: 1580, y: 64 },
+    ],
+    shadowZones: [
+      // Behind walls
+      { x: 246, y: 418, w: 68, h: 52, coverType: "WALL" },
+      { x: 246, y: 610, w: 68, h: 52, coverType: "WALL" },
+      { x: 414, y: 326, w: 96, h: 46, coverType: "WALL" },
+      { x: 414, y: 708, w: 96, h: 46, coverType: "WALL" },
+      { x: 1304, y: 460, w: 54, h: 160, coverType: "WALL" },
+      // Behind boxes / crates
+      { x: 354, y: 164, w: 54, h: 54, coverType: "BOX" },
+      { x: 840, y: 164, w: 54, h: 54, coverType: "BOX" },
+      { x: 354, y: 862, w: 54, h: 54, coverType: "BOX" },
+      { x: 840, y: 862, w: 54, h: 54, coverType: "BOX" },
+      { x: 1476, y: 344, w: 54, h: 56, coverType: "BOX" },
+      { x: 1476, y: 680, w: 54, h: 56, coverType: "BOX" },
+      // Behind storage shelves
+      { x: 566, y: 204, w: 120, h: 44, coverType: "SHELF" },
+      { x: 566, y: 832, w: 120, h: 44, coverType: "SHELF" },
+      { x: 1520, y: 518, w: 112, h: 44, coverType: "SHELF" },
+    ],
+    noiseGrates: [
+      { x: 540, y: 500, w: 110, h: 80 },
+      { x: 1000, y: 500, w: 110, h: 80 },
+      { x: 1440, y: 204, w: 90, h: 56 },
+      { x: 1440, y: 820, w: 90, h: 56 },
+    ],
+    walls: [
+      // Outer perimeter
+      { x: 0, y: 0, w: 1920, h: WALL_T, kind: "wall" },
+      { x: 0, y: 1080 - WALL_T, w: 1920, h: WALL_T, kind: "wall" },
+      { x: 0, y: 0, w: WALL_T, h: 1080, kind: "wall" },
+      { x: 1920 - WALL_T, y: 0, w: WALL_T, h: 1080, kind: "wall" },
+
+      // West receiving baffle (openings at y:190..310, y:470..610, y:770..890)
+      { x: 216, y: WALL_T, w: 24, h: 162, kind: "wall" },
+      { x: 216, y: 310, w: 24, h: 160, kind: "wall" },
+      { x: 216, y: 610, w: 24, h: 160, kind: "wall" },
+      { x: 216, y: 890, w: 24, h: 162, kind: "wall" },
+
+      // Storage Room A & B horizontal dividers
+      { x: 400, y: 372, w: 220, h: 24, kind: "wall" },
+      { x: 740, y: 372, w: 260, h: 24, kind: "wall" },
+      { x: 400, y: 684, w: 220, h: 24, kind: "wall" },
+      { x: 740, y: 684, w: 260, h: 24, kind: "wall" },
+
+      // Restricted Vault divider wall (x=1270) with 3 security door openings:
+      // North door y:160..280, Center door y:480..600, South door y:800..920
+      { x: 1270, y: WALL_T, w: 24, h: 132, kind: "wall" },
+      { x: 1270, y: 280, w: 24, h: 200, kind: "wall" },
+      { x: 1270, y: 600, w: 24, h: 200, kind: "wall" },
+      { x: 1270, y: 920, w: 24, h: 132, kind: "wall" },
+    ],
+    obstacles: [
+      // Storage Room A shelves & crates
+      { x: 566, y: 158, w: 120, h: 42, kind: "rack", label: "A-1" },
+      { x: 750, y: 158, w: 120, h: 42, kind: "rack", label: "A-2" },
+      { x: 354, y: 220, w: 48, h: 48, kind: "crate" },
+      { x: 842, y: 220, w: 48, h: 48, kind: "crate" },
+
+      // Storage Room B shelves, crates & forklift
+      { x: 566, y: 880, w: 120, h: 42, kind: "rack", label: "B-1" },
+      { x: 750, y: 880, w: 120, h: 42, kind: "rack", label: "B-2" },
+      { x: 354, y: 812, w: 48, h: 48, kind: "crate" },
+      { x: 842, y: 812, w: 48, h: 48, kind: "crate" },
+      { x: 340, y: 944, w: 78, h: 44, kind: "forklift" },
+
+      // Conveyor Hall cover crates
+      { x: 430, y: 456, w: 48, h: 48, kind: "crate" },
+      { x: 430, y: 576, w: 48, h: 48, kind: "crate" },
+      { x: 1126, y: 436, w: 48, h: 48, kind: "crate" },
+      { x: 1126, y: 596, w: 48, h: 48, kind: "crate" },
+
+      // Restricted Vault cover
+      { x: 1478, y: 288, w: 48, h: 48, kind: "crate" },
+      { x: 1478, y: 744, w: 48, h: 48, kind: "crate" },
+      { x: 1516, y: 472, w: 120, h: 42, kind: "rack", label: "V-1" },
+    ],
+    drums: [
+      { x: 1060, y: 66, r: 14, color: "#b91c1c" },
+      { x: 1094, y: 72, r: 14, color: "#0f766e" },
+      { x: 1060, y: 1010, r: 14, color: "#b45309" },
+      { x: 1094, y: 1004, r: 14, color: "#0f766e" },
+      { x: 1620, y: 110, r: 14, color: "#b91c1c" },
+      { x: 1620, y: 970, r: 14, color: "#1d4ed8" },
+    ],
+    movingPlatforms: [
+      {
+        id: "mp1",
+        w: 84,
+        h: 64,
+        startX: 690,
+        startY: 430,
+        endX: 920,
+        endY: 430,
+        speed: 82,
+        pauseDur: 0.7,
+        label: "PLAT-01",
+      },
+      {
+        id: "mp2",
+        w: 84,
+        h: 64,
+        startX: 920,
+        startY: 586,
+        endX: 690,
+        endY: 586,
+        speed: 82,
+        pauseDur: 0.7,
+        label: "PLAT-02",
+      },
+    ],
+    securityDoors: [
+      { id: "sd1", x: 1274, y: 160, w: 16, h: 120, openDur: 3.4, warnDur: 1.1, closedDur: 2.4, phase: 0.0 },
+      { id: "sd2", x: 1274, y: 480, w: 16, h: 120, openDur: 3.2, warnDur: 1.1, closedDur: 2.4, phase: 2.2 },
+      { id: "sd3", x: 1274, y: 800, w: 16, h: 120, openDur: 3.4, warnDur: 1.1, closedDur: 2.4, phase: 4.1 },
+    ],
+  };
 
   // Three Fragile Packages & Multi-Level Configurations (Level 1 + unlocked Level 2)
   const PACKAGE_TOUCH_RADIUS = PLAYER_RADIUS + 18;
@@ -244,6 +417,7 @@
     {
       id: 1,
       sectorLabel: "LVL 1 • DEPOT-04",
+      layout: LVL1_LAYOUT,
       packages: [
         { id: "p1", bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
         { id: "p2", bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 658, y: 360, label: "PKG-2", zone: "Freight Lane" },
@@ -271,39 +445,55 @@
     {
       id: 2,
       sectorLabel: "LVL 2 • DEPOT-09",
+      layout: LVL2_LAYOUT,
       packages: [
-        { id: "p1", bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 752, y: 106, label: "PKG-1", zone: "North-East" },
-        { id: "p2", bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 544, y: 360, label: "PKG-2", zone: "Central Grate" },
-        { id: "p3", bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 744, y: 616, label: "PKG-3", zone: "South-East" },
+        { id: "p1", bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 710, y: 260, label: "PKG-1", zone: "Storage Room A" },
+        { id: "p2", bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
+        { id: "p3", bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 710, y: 820, label: "PKG-3", zone: "Storage Room B" },
       ],
       guards: [
         {
-          name: "Freight Guard",
+          name: "North Guard",
           waypoints: [
-            { x: 458, y: 360 },
-            { x: 686, y: 360 },
-            { x: 686, y: 212 },
-            { x: 458, y: 212 },
+            { x: 492, y: 112 },
+            { x: 950, y: 112 },
+            { x: 950, y: 318 },
+            { x: 492, y: 318 },
           ],
-          patrolSpeed: 68,
-          investigateSpeed: 92,
-          chaseSpeed: 126,
-          pauseDuration: 0.85,
-          fov: 1.0,
+          patrolSpeed: 64,
+          investigateSpeed: 88,
+          chaseSpeed: 122,
+          pauseDuration: 0.9,
+          fov: 0.96,
+          range: 225,
+        },
+        {
+          name: "South Guard",
+          waypoints: [
+            { x: 492, y: 968 },
+            { x: 950, y: 968 },
+            { x: 950, y: 762 },
+            { x: 492, y: 762 },
+          ],
+          patrolSpeed: 64,
+          investigateSpeed: 88,
+          chaseSpeed: 122,
+          pauseDuration: 0.9,
+          fov: 0.96,
           range: 225,
         },
         {
           name: "Vault Guard",
           waypoints: [
-            { x: 1056, y: 196 },
-            { x: 1056, y: 524 },
+            { x: 1396, y: 204 },
+            { x: 1396, y: 876 },
           ],
-          patrolSpeed: 62,
-          investigateSpeed: 84,
-          chaseSpeed: 120,
-          pauseDuration: 0.95,
-          fov: 0.96,
-          range: 210,
+          patrolSpeed: 68,
+          investigateSpeed: 92,
+          chaseSpeed: 128,
+          pauseDuration: 0.85,
+          fov: 1.0,
+          range: 235,
         },
       ],
       cameras: [],
@@ -430,32 +620,49 @@
   // Offscreen Baked Floor Texture (high performance concrete & markings)
   // ========================================================================
   const floorCanvas = document.createElement("canvas");
-  floorCanvas.width = WORLD_W;
-  floorCanvas.height = WORLD_H;
+  floorCanvas.width = VIEW_W;
+  floorCanvas.height = VIEW_H;
   const fctx = floorCanvas.getContext("2d");
 
   function bakeWarehouseFloor() {
+    const L = (typeof state !== "undefined" && state.layout) ? state.layout : LVL1_LAYOUT;
+    const W = L.worldW;
+    const H = L.worldH;
+    floorCanvas.width = W;
+    floorCanvas.height = H;
+
     // Base dark industrial concrete
-    const baseGrad = fctx.createLinearGradient(0, 0, WORLD_W, WORLD_H);
+    const baseGrad = fctx.createLinearGradient(0, 0, W, H);
     baseGrad.addColorStop(0, "#1c242f");
     baseGrad.addColorStop(0.5, "#212a36");
     baseGrad.addColorStop(1, "#19212c");
     fctx.fillStyle = baseGrad;
-    fctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    fctx.fillRect(0, 0, W, H);
+
+    // Restricted areas (subtle crimson-tinted floor + hazard border)
+    for (const rz of L.restrictedZones || []) {
+      fctx.fillStyle = "rgba(127, 29, 29, 0.14)";
+      fctx.fillRect(rz.x, rz.y, rz.w, rz.h);
+      fctx.strokeStyle = "rgba(239, 68, 68, 0.25)";
+      fctx.lineWidth = 2;
+      fctx.setLineDash([12, 8]);
+      fctx.strokeRect(rz.x + 2, rz.y + 2, rz.w - 4, rz.h - 4);
+      fctx.setLineDash([]);
+    }
 
     // Concrete slab joints
     fctx.strokeStyle = "rgba(8, 12, 18, 0.48)";
     fctx.lineWidth = 1.5;
-    for (let x = WALL_T; x < WORLD_W - WALL_T; x += 96) {
+    for (let x = WALL_T; x < W - WALL_T; x += 96) {
       fctx.beginPath();
       fctx.moveTo(x, WALL_T);
-      fctx.lineTo(x, WORLD_H - WALL_T);
+      fctx.lineTo(x, H - WALL_T);
       fctx.stroke();
     }
-    for (let y = WALL_T; y < WORLD_H - WALL_T; y += 96) {
+    for (let y = WALL_T; y < H - WALL_T; y += 96) {
       fctx.beginPath();
       fctx.moveTo(WALL_T, y);
-      fctx.lineTo(WORLD_W - WALL_T, y);
+      fctx.lineTo(W - WALL_T, y);
       fctx.stroke();
     }
 
@@ -465,9 +672,10 @@
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < 620; i++) {
-      const px = WALL_T + rand() * (WORLD_W - WALL_T * 2);
-      const py = WALL_T + rand() * (WORLD_H - WALL_T * 2);
+    const speckleCount = Math.round((W * H) / 1480);
+    for (let i = 0; i < speckleCount; i++) {
+      const px = WALL_T + rand() * (W - WALL_T * 2);
+      const py = WALL_T + rand() * (H - WALL_T * 2);
       const sz = 1 + rand() * 3.5;
       fctx.fillStyle = rand() > 0.5 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.08)";
       fctx.fillRect(px, py, sz, sz);
@@ -564,7 +772,7 @@
     fctx.restore();
 
     // Hiding areas behind boxes, walls, and shelves (baked base shadow weave)
-    for (const sz of SHADOW_ZONES) {
+    for (const sz of state.layout.shadowZones) {
       fctx.fillStyle = "rgba(8, 16, 28, 0.56)";
       fctx.fillRect(sz.x, sz.y, sz.w, sz.h);
 
@@ -597,7 +805,7 @@
     }
 
     // Metal noise grates
-    for (const g of NOISE_GRATES) {
+    for (const g of L.noiseGrates) {
       fctx.fillStyle = "#1a222c";
       fctx.fillRect(g.x, g.y, g.w, g.h);
       fctx.strokeStyle = "#4b5563";
@@ -618,12 +826,11 @@
 
     // Overhead ambient light pools (warm industrial fixtures)
     const lights = [
-      { x: 140, y: 360, r: 170, c: "rgba(56, 189, 248, 0.08)" },
-      { x: 575, y: 100, r: 175, c: "rgba(251, 191, 36, 0.065)" },
-      { x: 575, y: 360, r: 195, c: "rgba(251, 191, 36, 0.075)" },
-      { x: 575, y: 620, r: 175, c: "rgba(251, 191, 36, 0.065)" },
-      { x: 960, y: 360, r: 170, c: "rgba(251, 191, 36, 0.055)" },
-      { x: 1166, y: 360, r: 185, c: "rgba(16, 185, 129, 0.10)" },
+      { x: ez.x + 80, y: ez.y + 74, r: 170, c: "rgba(56, 189, 248, 0.08)" },
+      { x: W * 0.45, y: H * 0.16, r: 185, c: "rgba(251, 191, 36, 0.065)" },
+      { x: W * 0.45, y: H * 0.5, r: 210, c: "rgba(251, 191, 36, 0.075)" },
+      { x: W * 0.45, y: H * 0.84, r: 185, c: "rgba(251, 191, 36, 0.065)" },
+      { x: W - 120, y: H * 0.5, r: 220, c: "rgba(16, 185, 129, 0.09)" },
     ];
     for (const l of lights) {
       const lg = fctx.createRadialGradient(l.x, l.y, 12, l.x, l.y, l.r);
@@ -752,6 +959,15 @@
     guards: [],
     cameras: [],
     packages: [],
+    movingPlatforms: [],
+    securityDoors: [],
+    layout: LVL1_LAYOUT,
+    worldW: 1280,
+    worldH: 720,
+    camX: 0,
+    camY: 0,
+    solidRects: [],
+    occluderSegments: [],
     bumpCooldown: 0,
     joltCooldown: 0,
     pkgBarTimer: 0,
@@ -762,9 +978,10 @@
   };
 
   function createPlayer() {
+    const sp = state.layout.playerSpawn;
     return {
-      x: PLAYER_SPAWN.x,
-      y: PLAYER_SPAWN.y,
+      x: sp.x,
+      y: sp.y,
       vx: 0,
       vy: 0,
       actualSpeed: 0,
@@ -1037,7 +1254,51 @@
     updateHUD();
   }
 
+  function rebuildLevelGeometry() {
+    const L = getCurrentLevel().layout || LVL1_LAYOUT;
+    state.layout = L;
+    state.worldW = L.worldW;
+    state.worldH = L.worldH;
+    state.solidRects = [...L.walls, ...L.obstacles];
+
+    state.movingPlatforms = (L.movingPlatforms || []).map((mp) => ({
+      ...mp,
+      x: mp.startX,
+      y: mp.startY,
+      dx: 0,
+      dy: 0,
+      t: 0,
+      dir: 1,
+      pauseTimer: 0,
+    }));
+
+    state.securityDoors = (L.securityDoors || []).map((sd) => ({
+      ...sd,
+      isOpen: true,
+      stateLabel: "OPEN",
+    }));
+
+    rebuildOccluders();
+    bakeWarehouseFloor();
+  }
+
+  function rebuildOccluders() {
+    const segs = [];
+    const closedDoors = state.securityDoors.filter((d) => !d.isOpen);
+    const rects = closedDoors.length > 0 ? [...state.solidRects, ...closedDoors] : state.solidRects;
+    for (const r of rects) {
+      segs.push(
+        { x1: r.x, y1: r.y, x2: r.x + r.w, y2: r.y },
+        { x1: r.x + r.w, y1: r.y, x2: r.x + r.w, y2: r.y + r.h },
+        { x1: r.x + r.w, y1: r.y + r.h, x2: r.x, y2: r.y + r.h },
+        { x1: r.x, y1: r.y + r.h, x2: r.x, y2: r.y }
+      );
+    }
+    state.occluderSegments = segs;
+  }
+
   function resetEntities() {
+    rebuildLevelGeometry();
     state.elapsed = 0;
     state.globalDetect = 0;
     state.alertCount = 0;
@@ -1049,6 +1310,8 @@
     state.pkgBarTimer = 0;
     state.dropWarnTimer = 0;
     state.player = createPlayer();
+    state.camX = clamp(state.player.x - VIEW_W / 2, 0, Math.max(0, state.worldW - VIEW_W));
+    state.camY = clamp(state.player.y - VIEW_H / 2, 0, Math.max(0, state.worldH - VIEW_H));
     state.guards = createGuards();
     state.cameras = createCameras();
     state.packages = createPackages();
@@ -1245,14 +1508,16 @@
   }
 
   function clampToPlayableArea(entity, radius) {
-    entity.x = clamp(entity.x, WALL_T + radius, WORLD_W - WALL_T - radius);
-    entity.y = clamp(entity.y, WALL_T + radius, WORLD_H - WALL_T - radius);
+    entity.x = clamp(entity.x, WALL_T + radius, state.worldW - WALL_T - radius);
+    entity.y = clamp(entity.y, WALL_T + radius, state.worldH - WALL_T - radius);
   }
 
   function resolveCircleCollisions(entity, radius) {
-    // Resolve against walls, solid obstacles & drums (4 passes for crisp corner sliding)
+    // Resolve against walls, solid obstacles, closed security doors & drums
+    const closedDoors = state.securityDoors.filter((d) => !d.isOpen);
+    const rects = closedDoors.length > 0 ? [...state.solidRects, ...closedDoors] : state.solidRects;
     for (let pass = 0; pass < 4; pass++) {
-      for (const rect of SOLID_RECTS) {
+      for (const rect of rects) {
         const cx = clamp(entity.x, rect.x, rect.x + rect.w);
         const cy = clamp(entity.y, rect.y, rect.y + rect.h);
         const dx = entity.x - cx;
@@ -1280,7 +1545,7 @@
       }
 
       // Resolve against circular oil drums
-      for (const drum of DRUMS) {
+      for (const drum of state.layout.drums) {
         const dx = entity.x - drum.x;
         const dy = entity.y - drum.y;
         const minDist = radius + drum.r;
@@ -1319,8 +1584,8 @@
     const dx = Math.cos(angle);
     const dy = Math.sin(angle);
     let closest = maxDist;
-    for (let i = 0; i < OCCLUDER_SEGMENTS.length; i++) {
-      const d = raySegmentDist(ox, oy, dx, dy, OCCLUDER_SEGMENTS[i], closest);
+    for (let i = 0; i < state.occluderSegments.length; i++) {
+      const d = raySegmentDist(ox, oy, dx, dy, state.occluderSegments[i], closest);
       if (d < closest) closest = d;
     }
     return {
@@ -1337,8 +1602,8 @@
     if (dist < 1) return true;
     const nx = dx / dist;
     const ny = dy / dist;
-    for (let i = 0; i < OCCLUDER_SEGMENTS.length; i++) {
-      const d = raySegmentDist(x1, y1, nx, ny, OCCLUDER_SEGMENTS[i], dist - 2);
+    for (let i = 0; i < state.occluderSegments.length; i++) {
+      const d = raySegmentDist(x1, y1, nx, ny, state.occluderSegments[i], dist - 2);
       if (d < dist - 2) return false;
     }
     return true;
@@ -1401,9 +1666,10 @@
       if (state.player.damageTickTimer > 0) state.player.damageTickTimer = Math.max(0, state.player.damageTickTimer - dt);
     }
 
-    // Keep cameras & guards patrolling smoothly even on Title screen so warehouse feels alive
     if (state.phase === "title") {
       if (state.player) state.player.idlePhase += dt * 2.8;
+      updateMovingPlatforms(dt);
+      updateSecurityDoors(dt);
       updateCameras(dt, false);
       updateGuards(dt, false);
       return;
@@ -1414,11 +1680,78 @@
     }
 
     state.elapsed += dt;
+    updateMovingPlatforms(dt);
+    updateSecurityDoors(dt);
     updatePlayer(dt);
+    updateCamera(dt);
     updateCameras(dt, true);
     updateGuards(dt, true);
     updateDetectionHUD();
     updateHUD();
+  }
+
+  function updateMovingPlatforms(dt) {
+    for (const mp of state.movingPlatforms) {
+      const prevX = mp.x;
+      const prevY = mp.y;
+      if (mp.pauseTimer > 0) {
+        mp.pauseTimer = Math.max(0, mp.pauseTimer - dt);
+        mp.dx = 0;
+        mp.dy = 0;
+        continue;
+      }
+      const dist = Math.hypot(mp.endX - mp.startX, mp.endY - mp.startY);
+      if (dist < 1) continue;
+      mp.t += (mp.speed * dt * mp.dir) / dist;
+      if (mp.t >= 1) {
+        mp.t = 1;
+        mp.dir = -1;
+        mp.pauseTimer = mp.pauseDur;
+      } else if (mp.t <= 0) {
+        mp.t = 0;
+        mp.dir = 1;
+        mp.pauseTimer = mp.pauseDur;
+      }
+      mp.x = mp.startX + (mp.endX - mp.startX) * mp.t;
+      mp.y = mp.startY + (mp.endY - mp.startY) * mp.t;
+      mp.dx = mp.x - prevX;
+      mp.dy = mp.y - prevY;
+    }
+  }
+
+  function updateSecurityDoors(dt) {
+    let changed = false;
+    for (const sd of state.securityDoors) {
+      const cycle = sd.openDur + sd.warnDur + sd.closedDur;
+      const t = (state.time + sd.phase) % cycle;
+      const prevOpen = sd.isOpen;
+      if (t < sd.openDur) {
+        sd.isOpen = true;
+        sd.stateLabel = "OPEN";
+      } else if (t < sd.openDur + sd.warnDur) {
+        sd.isOpen = true;
+        sd.stateLabel = "CLOSING";
+      } else {
+        sd.isOpen = false;
+        sd.stateLabel = "LOCKED";
+      }
+      if (sd.isOpen !== prevOpen) changed = true;
+    }
+    if (changed) {
+      rebuildOccluders();
+    }
+  }
+
+  function updateCamera(dt) {
+    const p = state.player;
+    if (!p) return;
+    const maxCamX = Math.max(0, state.worldW - VIEW_W);
+    const maxCamY = Math.max(0, state.worldH - VIEW_H);
+    const targetX = clamp(p.x - VIEW_W / 2, 0, maxCamX);
+    const targetY = clamp(p.y - VIEW_H / 2, 0, maxCamY);
+    const blend = 1 - Math.exp(-8.5 * dt);
+    state.camX += (targetX - state.camX) * blend;
+    state.camY += (targetY - state.camY) * blend;
   }
 
   function updatePlayer(dt) {
@@ -1521,7 +1854,17 @@
       p.vy = actualVy;
     }
 
-    const activeHideZone = SHADOW_ZONES.find((sz) => pointInRect(p.x, p.y, sz)) || null;
+    // Ride moving platforms when standing on them
+    for (const mp of state.movingPlatforms) {
+      if (pointInRect(p.x, p.y, mp)) {
+        p.x += mp.dx;
+        p.y += mp.dy;
+        resolveCircleCollisions(p, PLAYER_RADIUS);
+        break;
+      }
+    }
+
+    const activeHideZone = state.layout.shadowZones.find((sz) => pointInRect(p.x, p.y, sz)) || null;
     p.inShadow = Boolean(activeHideZone);
     p.hideCoverType = activeHideZone ? activeHideZone.coverType : null;
 
@@ -1533,7 +1876,7 @@
       addFloatingText(p.x, p.y - 26, `HIDDEN (${p.hideCoverType})`, "#7dd3fc");
     }
 
-    p.onGrate = NOISE_GRATES.some((gr) => pointInRect(p.x, p.y, gr));
+    p.onGrate = state.layout.noiseGrates.some((gr) => pointInRect(p.x, p.y, gr));
 
     // Smooth walking animation blend (ramps cleanly between idle and full stride)
     const speedRatio = clamp(actualSpeed / WALK_SPEED, 0, 1.35);
@@ -1597,7 +1940,7 @@
     }
 
     // Check per-bay safe delivery (each package must reach its matching destination bay!)
-    for (const bay of DELIVERY_BAYS) {
+    for (const bay of state.layout.deliveryBays) {
       const insideBay =
         p.x >= bay.x + 8 &&
         p.x <= bay.x + bay.w - 8 &&
@@ -1992,11 +2335,16 @@
       ctx.translate(sx, sy);
     }
 
+    // Apply smooth world camera transform for larger warehouses
+    ctx.save();
+    ctx.translate(-state.camX, -state.camY);
+
     // 1. Baked concrete warehouse floor, walkways, markings & ambient lights
     ctx.drawImage(floorCanvas, 0, 0);
 
-    // 2. Animated Delivery Drop Zone, Active Hiding Highlight & Guard Patrol Route
+    // 2. Animated Delivery Bays, Moving Platforms, Active Hiding Highlight & Guard Patrol Route
     drawDropZone();
+    drawMovingPlatforms();
     drawActiveHidingHighlight();
     drawGuardPatrolPaths();
 
@@ -2033,8 +2381,9 @@
     drawPlayer();
     drawGuards();
 
-    // 8. Solid warehouse walls, obstacles & drums (2.5D top-down bevels)
+    // 8. Solid warehouse walls, security doors, obstacles & drums (2.5D top-down bevels)
     drawObstaclesAndWalls();
+    drawSecurityDoors();
     drawDrums();
 
     // 9. Wall-mounted security cameras (drawn above wall edges)
@@ -2064,7 +2413,8 @@
       ctx.restore();
     }
 
-    // 11. Subtle vignette + alert screen edge tint
+    // End world camera space, then draw screen-space atmosphere overlay
+    ctx.restore();
     drawAtmosphereOverlay();
 
     ctx.restore();
@@ -2073,7 +2423,7 @@
   function drawDropZone() {
     const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.4);
 
-    for (const bay of DELIVERY_BAYS) {
+    for (const bay of state.layout.deliveryBays) {
       const pkg = state.packages.find((p) => p.id === bay.pkgId);
       const isDelivered = Boolean(pkg && pkg.delivered);
       const isReady = Boolean(pkg && pkg.collected && !pkg.delivered);
@@ -2310,10 +2660,10 @@
   function drawGeometryShadows() {
     ctx.save();
     ctx.fillStyle = "rgba(4, 7, 12, 0.48)";
-    for (const r of SOLID_RECTS) {
+    for (const r of state.solidRects) {
       ctx.fillRect(r.x + 6, r.y + 8, r.w, r.h);
     }
-    for (const d of DRUMS) {
+    for (const d of state.layout.drums) {
       ctx.beginPath();
       ctx.arc(d.x + 5, d.y + 6, d.r, 0, Math.PI * 2);
       ctx.fill();
@@ -2323,7 +2673,7 @@
 
   function drawObstaclesAndWalls() {
     // Draw solid walls first
-    for (const r of WALLS) {
+    for (const r of state.layout.walls) {
       // Base face (2.5D bevel)
       ctx.fillStyle = "#334155";
       ctx.fillRect(r.x, r.y, r.w, r.h);
@@ -2337,7 +2687,7 @@
     }
 
     // Draw interior warehouse obstacles
-    for (const o of OBSTACLES) {
+    for (const o of state.layout.obstacles) {
       if (o.kind === "crate") {
         // Wooden shipping crate
         ctx.fillStyle = "#5c3d1e";
@@ -2426,7 +2776,7 @@
   }
 
   function drawDrums() {
-    for (const d of DRUMS) {
+    for (const d of state.layout.drums) {
       ctx.save();
       ctx.fillStyle = d.color;
       ctx.beginPath();
@@ -2447,6 +2797,77 @@
       ctx.fillStyle = "#0f172a";
       ctx.beginPath();
       ctx.arc(d.x - 4, d.y - 3, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawMovingPlatforms() {
+    for (const mp of state.movingPlatforms) {
+      ctx.save();
+      // Drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.fillRect(mp.x + 4, mp.y + 6, mp.w, mp.h);
+
+      // Motorized steel platform deck
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(mp.x, mp.y, mp.w, mp.h);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(mp.x + 3, mp.y + 3, mp.w - 6, mp.h - 6);
+
+      // Cyan trim & directional chevrons
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(mp.x + 1, mp.y + 1, mp.w - 2, mp.h - 2);
+
+      ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
+      const cx = mp.x + mp.w / 2;
+      const cy = mp.y + mp.h / 2;
+      ctx.font = "800 9px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(mp.dir >= 0 ? ">>>" : "<<<", cx, cy - 4);
+      ctx.fillStyle = "rgba(226, 232, 240, 0.72)";
+      ctx.fillText(mp.label, cx, cy + 10);
+      ctx.restore();
+    }
+  }
+
+  function drawSecurityDoors() {
+    for (const sd of state.securityDoors) {
+      ctx.save();
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 8);
+      if (sd.isOpen) {
+        // Open or Closing warning laser threshold
+        const isWarn = sd.stateLabel === "CLOSING";
+        ctx.fillStyle = isWarn
+          ? `rgba(245, 158, 11, ${0.14 + pulse * 0.14})`
+          : "rgba(16, 185, 129, 0.1)";
+        ctx.fillRect(sd.x, sd.y, sd.w, sd.h);
+        ctx.strokeStyle = isWarn
+          ? `rgba(251, 191, 36, ${0.65 + pulse * 0.35})`
+          : "rgba(52, 211, 153, 0.5)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.strokeRect(sd.x + 1, sd.y + 1, sd.w - 2, sd.h - 2);
+        ctx.setLineDash([]);
+      } else {
+        // Closed blast/laser barrier
+        ctx.fillStyle = "#450a0a";
+        ctx.fillRect(sd.x, sd.y, sd.w, sd.h);
+        ctx.fillStyle = `rgba(239, 68, 68, ${0.65 + pulse * 0.25})`;
+        ctx.fillRect(sd.x + 3, sd.y + 2, sd.w - 6, sd.h - 4);
+        ctx.strokeStyle = "#fca5a5";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sd.x + 0.5, sd.y + 0.5, sd.w - 1, sd.h - 1);
+      }
+
+      // Status emitter node at top & bottom of doorway
+      const ledColor =
+        sd.stateLabel === "LOCKED" ? "#ef4444" : sd.stateLabel === "CLOSING" ? "#f59e0b" : "#10b981";
+      ctx.fillStyle = ledColor;
+      ctx.beginPath();
+      ctx.arc(sd.x + sd.w / 2, sd.y + 6, 4, 0, Math.PI * 2);
+      ctx.arc(sd.x + sd.w / 2, sd.y + sd.h - 6, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2710,7 +3131,7 @@
     const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.2);
 
     ctx.save();
-    for (const sz of SHADOW_ZONES) {
+    for (const sz of state.layout.shadowZones) {
       const inside = pointInRect(p.x, p.y, sz);
       if (!inside) continue;
 
@@ -2896,17 +3317,17 @@
   function drawAtmosphereOverlay() {
     // Soft edge vignette for focused stealth readability
     const vig = ctx.createRadialGradient(
-      WORLD_W / 2,
-      WORLD_H / 2,
-      WORLD_H * 0.36,
-      WORLD_W / 2,
-      WORLD_H / 2,
-      WORLD_W * 0.62
+      VIEW_W / 2,
+      VIEW_H / 2,
+      VIEW_H * 0.36,
+      VIEW_W / 2,
+      VIEW_H / 2,
+      VIEW_W * 0.62
     );
     vig.addColorStop(0, "rgba(0,0,0,0)");
     vig.addColorStop(1, "rgba(4, 7, 12, 0.46)");
     ctx.fillStyle = vig;
-    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
     // Warning border when spotted (amber) or detected/taking damage (red)
     if (state.phase === "playing") {
@@ -2916,14 +3337,14 @@
         ctx.save();
         ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(0.75, pulse)})`;
         ctx.lineWidth = 16;
-        ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+        ctx.strokeRect(0, 0, VIEW_W, VIEW_H);
         ctx.restore();
       } else if (state.alertState === "caution") {
         const pulse = 0.14 + 0.08 * Math.sin(state.time * 6);
         ctx.save();
         ctx.strokeStyle = `rgba(245, 158, 11, ${pulse})`;
         ctx.lineWidth = 10;
-        ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+        ctx.strokeRect(0, 0, VIEW_W, VIEW_H);
         ctx.restore();
       }
     }
