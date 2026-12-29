@@ -400,6 +400,125 @@
       { id: "sd2", x: 1274, y: 480, w: 16, h: 120, openDur: 3.2, warnDur: 1.1, closedDur: 2.4, phase: 2.2 },
       { id: "sd3", x: 1274, y: 800, w: 16, h: 120, openDur: 3.4, warnDur: 1.1, closedDur: 2.4, phase: 4.1 },
     ],
+    laserGrids: [],
+  };
+
+  // Level 3: Dark High-Security Facility (1920x1080) with laser grids,
+  // narrow passages, moving platforms, and limited hiding spaces
+  const LVL3_LAYOUT = {
+    worldW: 1920,
+    worldH: 1080,
+    darkTheme: true,
+    entryZone: { x: 34, y: 466, w: 120, h: 148 },
+    playerSpawn: { x: 92, y: 540 },
+    deliveryBays: [
+      { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 130, w: 116, h: 86 },
+      { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 315, w: 116, h: 86 },
+      { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 500, w: 116, h: 86 },
+      { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1756, y: 685, w: 116, h: 86 },
+    ],
+    walkways: [
+      { x: 154, y: 512, w: 1602, h: 56 },
+      { x: 256, y: 90, w: 48, h: 900 },
+      { x: 256, y: 90, w: 1010, h: 48 },
+      { x: 256, y: 942, w: 1010, h: 48 },
+      { x: 1360, y: 140, w: 50, h: 800 },
+      { x: 1360, y: 204, w: 396, h: 50 },
+      { x: 1360, y: 826, w: 396, h: 50 },
+      { x: 1646, y: 130, w: 56, h: 640 },
+    ],
+    restrictedZones: [
+      { x: 400, y: 382, w: 850, h: 316, label: "LASER CONVEYOR SECTOR" },
+      { x: 1294, y: 28, w: 598, h: 1024, label: "BLACK-SITE VAULT" },
+    ],
+    roomLabels: [
+      { text: "NORTH NARROW PASSAGE", x: 640, y: 68 },
+      { text: "HIGH-SECURITY LASER HALL", x: 830, y: 406 },
+      { text: "SOUTH NARROW PASSAGE", x: 640, y: 1016 },
+      { text: "BLACK-SITE VAULT • SEC-12", x: 1580, y: 64 },
+    ],
+    // Limited hiding spaces (only 5 compact pockets)
+    shadowZones: [
+      { x: 252, y: 422, w: 54, h: 46, coverType: "WALL" },
+      { x: 580, y: 180, w: 68, h: 40, coverType: "SHELF" },
+      { x: 580, y: 860, w: 68, h: 40, coverType: "SHELF" },
+      { x: 1304, y: 486, w: 48, h: 108, coverType: "WALL" },
+      { x: 1480, y: 344, w: 48, h: 48, coverType: "BOX" },
+    ],
+    noiseGrates: [
+      { x: 540, y: 506, w: 100, h: 68 },
+      { x: 1000, y: 506, w: 100, h: 68 },
+      { x: 1440, y: 204, w: 84, h: 50 },
+      { x: 1440, y: 826, w: 84, h: 50 },
+    ],
+    walls: [
+      { x: 0, y: 0, w: 1920, h: WALL_T, kind: "wall" },
+      { x: 0, y: 1080 - WALL_T, w: 1920, h: WALL_T, kind: "wall" },
+      { x: 0, y: 0, w: WALL_T, h: 1080, kind: "wall" },
+      { x: 1920 - WALL_T, y: 0, w: WALL_T, h: 1080, kind: "wall" },
+      // Narrower west choke points
+      { x: 216, y: WALL_T, w: 24, h: 182, kind: "wall" },
+      { x: 216, y: 290, w: 24, h: 190, kind: "wall" },
+      { x: 216, y: 600, w: 24, h: 190, kind: "wall" },
+      { x: 216, y: 870, w: 24, h: 182, kind: "wall" },
+      // Narrow corridor dividers
+      { x: 380, y: 372, w: 260, h: 24, kind: "wall" },
+      { x: 740, y: 372, w: 280, h: 24, kind: "wall" },
+      { x: 380, y: 684, w: 260, h: 24, kind: "wall" },
+      { x: 740, y: 684, w: 280, h: 24, kind: "wall" },
+      // Black-site vault divider
+      { x: 1270, y: WALL_T, w: 24, h: 132, kind: "wall" },
+      { x: 1270, y: 280, w: 24, h: 200, kind: "wall" },
+      { x: 1270, y: 600, w: 24, h: 200, kind: "wall" },
+      { x: 1270, y: 920, w: 24, h: 132, kind: "wall" },
+    ],
+    obstacles: [
+      { x: 566, y: 138, w: 120, h: 40, kind: "rack", label: "S-1" },
+      { x: 780, y: 158, w: 120, h: 40, kind: "rack", label: "S-2" },
+      { x: 566, y: 902, w: 120, h: 40, kind: "rack", label: "S-3" },
+      { x: 780, y: 882, w: 120, h: 40, kind: "rack", label: "S-4" },
+      { x: 430, y: 456, w: 48, h: 48, kind: "crate" },
+      { x: 430, y: 576, w: 48, h: 48, kind: "crate" },
+      { x: 1126, y: 436, w: 48, h: 48, kind: "crate" },
+      { x: 1126, y: 596, w: 48, h: 48, kind: "crate" },
+      { x: 1478, y: 288, w: 48, h: 48, kind: "crate" },
+      { x: 1478, y: 744, w: 48, h: 48, kind: "crate" },
+      { x: 1516, y: 472, w: 120, h: 42, kind: "rack", label: "V-9" },
+    ],
+    drums: [
+      { x: 1060, y: 66, r: 14, color: "#b91c1c" },
+      { x: 1060, y: 1010, r: 14, color: "#b91c1c" },
+      { x: 1620, y: 110, r: 14, color: "#b91c1c" },
+      { x: 1620, y: 970, r: 14, color: "#b91c1c" },
+    ],
+    movingPlatforms: [
+      { id: "mp1", w: 78, h: 58, startX: 670, startY: 430, endX: 930, endY: 430, speed: 98, pauseDur: 0.45, label: "PLAT-01" },
+      { id: "mp2", w: 78, h: 58, startX: 930, startY: 590, endX: 670, endY: 590, speed: 98, pauseDur: 0.45, label: "PLAT-02" },
+      { id: "mp3", w: 78, h: 58, startX: 1420, startY: 420, endX: 1420, endY: 620, speed: 84, pauseDur: 0.5, label: "PLAT-03" },
+    ],
+    movingObstacles: [
+      { id: "mo1", w: 50, h: 38, startX: 495, startY: 430, endX: 625, endY: 430, speed: 88, pauseDur: 0.35, label: "DRONE-1" },
+      { id: "mo2", w: 50, h: 38, startX: 1400, startY: 610, endX: 1570, endY: 610, speed: 92, pauseDur: 0.35, label: "DRONE-2" },
+    ],
+    lockedDoors: [
+      { id: "ld1", x: 1270, y: 280, w: 24, h: 100, switchId: "sw1", label: "VAULT-N" },
+      { id: "ld2", x: 1270, y: 700, w: 24, h: 100, switchId: "sw2", label: "VAULT-S" },
+    ],
+    switches: [
+      { id: "sw1", x: 320, y: 120, r: 16, targetDoorId: "ld1", label: "SW-1", desc: "Unlocks North Vault" },
+      { id: "sw2", x: 320, y: 960, r: 16, targetDoorId: "ld2", label: "SW-2", desc: "Unlocks South Vault" },
+    ],
+    securityDoors: [
+      { id: "sd1", x: 1274, y: 160, w: 16, h: 120, openDur: 2.6, warnDur: 0.9, closedDur: 2.4, phase: 0.0 },
+      { id: "sd2", x: 1274, y: 480, w: 16, h: 120, openDur: 2.4, warnDur: 0.9, closedDur: 2.4, phase: 1.8 },
+      { id: "sd3", x: 1274, y: 800, w: 16, h: 120, openDur: 2.6, warnDur: 0.9, closedDur: 2.4, phase: 3.4 },
+    ],
+    laserGrids: [
+      { id: "lg1", x1: 690, y1: 396, x2: 690, y2: 684, onDur: 2.2, offDur: 1.8, phase: 0.0 },
+      { id: "lg2", x1: 990, y1: 396, x2: 990, y2: 684, onDur: 2.2, offDur: 1.8, phase: 1.5 },
+      { id: "lg3", x1: 1470, y1: 140, x2: 1470, y2: 280, onDur: 2.0, offDur: 1.7, phase: 0.8 },
+      { id: "lg4", x1: 1470, y1: 800, x2: 1470, y2: 940, onDur: 2.0, offDur: 1.7, phase: 2.2 },
+    ],
   };
 
   // Three Fragile Packages & Multi-Level Configurations (Level 1 + unlocked Level 2)
@@ -589,7 +708,7 @@
       id: 3,
       sectorLabel: "LVL 3 • DEPOT-12",
       timeLimit: 165,
-      layout: LVL2_LAYOUT,
+      layout: LVL3_LAYOUT,
       packages: [
         { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 960, y: 120, label: "PKG-1", zone: "North Corridor" },
         { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
@@ -807,11 +926,17 @@
     floorCanvas.width = W;
     floorCanvas.height = H;
 
-    // Base dark industrial concrete
+    // Base dark industrial concrete (extra dark for Level 3 high-security)
     const baseGrad = fctx.createLinearGradient(0, 0, W, H);
-    baseGrad.addColorStop(0, "#1c242f");
-    baseGrad.addColorStop(0.5, "#212a36");
-    baseGrad.addColorStop(1, "#19212c");
+    if (L.darkTheme) {
+      baseGrad.addColorStop(0, "#0b1017");
+      baseGrad.addColorStop(0.5, "#101722");
+      baseGrad.addColorStop(1, "#090d13");
+    } else {
+      baseGrad.addColorStop(0, "#1c242f");
+      baseGrad.addColorStop(0.5, "#212a36");
+      baseGrad.addColorStop(1, "#19212c");
+    }
     fctx.fillStyle = baseGrad;
     fctx.fillRect(0, 0, W, H);
 
@@ -1152,6 +1277,8 @@
     lockedDoors: [],
     switches: [],
     securityDoors: [],
+    laserGrids: [],
+    laserCooldown: 0,
     layout: LVL1_LAYOUT,
     worldW: 1280,
     worldH: 720,
@@ -1524,6 +1651,11 @@
       ...sd,
       isOpen: true,
       stateLabel: "OPEN",
+    }));
+
+    state.laserGrids = (L.laserGrids || []).map((lg) => ({
+      ...lg,
+      active: true,
     }));
 
     rebuildOccluders();
@@ -1905,6 +2037,7 @@
     if (state.pkgBarTimer > 0) state.pkgBarTimer = Math.max(0, state.pkgBarTimer - dt);
     if (state.dropWarnTimer > 0) state.dropWarnTimer = Math.max(0, state.dropWarnTimer - dt);
     if (state.orderWarnTimer > 0) state.orderWarnTimer = Math.max(0, state.orderWarnTimer - dt);
+    if (state.laserCooldown > 0) state.laserCooldown = Math.max(0, state.laserCooldown - dt);
 
     if (state.alarmActive && state.phase === "playing") {
       state.alarmTimer = Math.max(0, state.alarmTimer - dt);
@@ -1979,6 +2112,7 @@
 
     updateMovingPlatforms(dt);
     updateSecurityDoors(dt);
+    updateLaserGrids(dt);
     updatePlayer(dt);
     updateCamera(dt);
     updateCameras(dt, true);
@@ -2036,6 +2170,30 @@
     }
     if (changed) {
       rebuildOccluders();
+    }
+  }
+
+  function updateLaserGrids(dt) {
+    const p = state.player;
+    for (const lg of state.laserGrids) {
+      const cycle = lg.onDur + lg.offDur;
+      const t = (state.time + lg.phase) % cycle;
+      lg.active = t < lg.onDur;
+
+      if (!lg.active || !p || state.phase !== "playing" || state.laserCooldown > 0) continue;
+
+      // Distance from player center to laser segment
+      const vx = lg.x2 - lg.x1;
+      const vy = lg.y2 - lg.y1;
+      const lenSq = vx * vx + vy * vy;
+      const proj = lenSq > 0 ? clamp(((p.x - lg.x1) * vx + (p.y - lg.y1) * vy) / lenSq, 0, 1) : 0;
+      const cx = lg.x1 + vx * proj;
+      const cy = lg.y1 + vy * proj;
+      if (Math.hypot(p.x - cx, p.y - cy) < PLAYER_RADIUS + 3) {
+        state.laserCooldown = 0.85;
+        triggerWarehouseAlarm(p.x, p.y);
+        damagePlayer(20, "LASER HIT! -20 HP", "You walked into an active security laser grid.");
+      }
     }
   }
 
@@ -2760,9 +2918,10 @@
     drawPlayer();
     drawGuards();
 
-    // 8. Solid warehouse walls, security doors, obstacles & drums (2.5D top-down bevels)
+    // 8. Solid warehouse walls, security doors, laser grids, obstacles & drums
     drawObstaclesAndWalls();
     drawSecurityDoors();
+    drawLaserGrids();
     drawDrums();
 
     // 9. Wall-mounted security cameras (drawn above wall edges)
@@ -3256,6 +3415,48 @@
     }
   }
 
+  function drawLaserGrids() {
+    for (const lg of state.laserGrids) {
+      ctx.save();
+      if (lg.active) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 18);
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.75 + pulse * 0.25})`;
+        ctx.lineWidth = 4;
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(lg.x1, lg.y1);
+        ctx.lineTo(lg.x2, lg.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#fee2e2";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(lg.x1, lg.y1);
+        ctx.lineTo(lg.x2, lg.y2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        ctx.moveTo(lg.x1, lg.y1);
+        ctx.lineTo(lg.x2, lg.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Emitter nodes
+      ctx.fillStyle = lg.active ? "#ef4444" : "#475569";
+      ctx.beginPath();
+      ctx.arc(lg.x1, lg.y1, 4.5, 0, Math.PI * 2);
+      ctx.arc(lg.x2, lg.y2, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawDeliveryAnimations() {
     for (const anim of state.deliveryAnims) {
       const progress = 1 - anim.life / anim.maxLife;
@@ -3392,6 +3593,48 @@
       ctx.beginPath();
       ctx.arc(sd.x + sd.w / 2, sd.y + 6, 4, 0, Math.PI * 2);
       ctx.arc(sd.x + sd.w / 2, sd.y + sd.h - 6, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawLaserGrids() {
+    for (const lg of state.laserGrids) {
+      ctx.save();
+      if (lg.active) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 18);
+        ctx.strokeStyle = `rgba(239, 68, 68, ${0.75 + pulse * 0.25})`;
+        ctx.lineWidth = 4;
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(lg.x1, lg.y1);
+        ctx.lineTo(lg.x2, lg.y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#fee2e2";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(lg.x1, lg.y1);
+        ctx.lineTo(lg.x2, lg.y2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 7]);
+        ctx.beginPath();
+        ctx.moveTo(lg.x1, lg.y1);
+        ctx.lineTo(lg.x2, lg.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Emitter nodes
+      ctx.fillStyle = lg.active ? "#ef4444" : "#475569";
+      ctx.beginPath();
+      ctx.arc(lg.x1, lg.y1, 4.5, 0, Math.PI * 2);
+      ctx.arc(lg.x2, lg.y2, 4.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
