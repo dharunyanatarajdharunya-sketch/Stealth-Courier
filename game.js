@@ -848,6 +848,21 @@
         { x: 1888, y: 360, baseAngle: Math.PI - 0.25, sweepAmp: 0.58, sweepSpeed: 0.78, phase: 2.4, fov: 0.66, range: 260 },
         { x: 1888, y: 720, baseAngle: Math.PI + 0.25, sweepAmp: 0.58, sweepSpeed: 0.78, phase: 0.8, fov: 0.66, range: 260 },
       ],
+      boss: {
+        name: "COMMANDER VEX",
+        x: 1620,
+        y: 540,
+        waypoints: [
+          { x: 1620, y: 260 },
+          { x: 1620, y: 820 },
+        ],
+        maxHealth: 100,
+        speed: 86,
+        chaseSpeed: 138,
+        fov: 1.35,
+        range: 295,
+        detectRate: 1.75,
+      },
     },
   ];
 
@@ -1263,7 +1278,7 @@
       triggerDash();
     }
     if (code === "KeyE" && state.phase === "playing") {
-      if (!tryInteractSwitch()) {
+      if (!tryAmbushBoss() && !tryInteractSwitch()) {
         tryInteractPackage();
       }
     }
@@ -1356,6 +1371,9 @@
     laserGrids: [],
     movingLasers: [],
     drones: [],
+    boss: null,
+    bossProjectiles: [],
+    bossShockwaves: [],
     laserCooldown: 0,
     layout: LVL1_LAYOUT,
     worldW: 1280,
@@ -1761,6 +1779,26 @@
       angle: 0,
       suspicion: 0,
     }));
+
+    const bossCfg = getCurrentLevel().boss;
+    state.boss = bossCfg
+      ? {
+          ...bossCfg,
+          health: bossCfg.maxHealth,
+          defeated: false,
+          wpIndex: 1,
+          angle: Math.PI,
+          suspicion: 0,
+          mode: "patrol",
+          attackTimer: 2.6,
+          attackPattern: 0,
+          reinforceStage: 0,
+          stunTimer: 0,
+          envCooldown: 0,
+        }
+      : null;
+    state.bossProjectiles = [];
+    state.bossShockwaves = [];
 
     rebuildOccluders();
     bakeWarehouseFloor();
@@ -2224,6 +2262,7 @@
     updateLaserGrids(dt);
     updateMovingLasers(dt);
     updateDrones(dt, true);
+    updateBoss(dt);
     updatePlayer(dt);
     updateCamera(dt);
     updateCameras(dt, true);
@@ -2382,6 +2421,223 @@
         }
       } else {
         dr.suspicion = Math.max(0, dr.suspicion - dt * 0.5);
+      }
+    }
+  }
+
+  function damageBoss(amount, label) {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+    b.health = Math.max(0, b.health - amount);
+    b.stunTimer = 1.2;
+    state.shake = Math.max(state.shake, 6);
+    sfx.hurt();
+    addFloatingText(b.x, b.y - 34, `${label} -${amount} HP`, "#fde68a");
+
+    // Security reinforcements at 66% and 33% boss health
+    if (b.reinforceStage === 0 && b.health <= b.maxHealth * 0.66 && b.health > 0) {
+      b.reinforceStage = 1;
+      spawnBossReinforcement(b);
+    } else if (b.reinforceStage === 1 && b.health <= b.maxHealth * 0.33 && b.health > 0) {
+      b.reinforceStage = 2;
+      spawnBossReinforcement(b);
+    }
+
+    if (b.health <= 0) {
+      b.defeated = true;
+      sfx.delivered();
+      addFloatingText(b.x, b.y - 42, "COMMANDER DEFEATED!", "#6ee7b7");
+      for (let i = 0; i < 28; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 50 + Math.random() * 140;
+        state.particles.push({
+          x: b.x,
+          y: b.y,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp,
+          life: 0.6 + Math.random() * 0.4,
+          maxLife: 1.0,
+          size: 3.2,
+          color: i % 2 === 0 ? "#fbbf24" : "#38bdf8",
+        });
+      }
+    }
+  }
+
+  function spawnBossReinforcement(b) {
+    sfx.alert();
+    addFloatingText(b.x, b.y - 48, "REINFORCEMENTS!", "#fca5a5");
+    state.guards.push({
+      name: "Reinforcement Unit",
+      x: 1340,
+      y: b.y,
+      angle: 0,
+      targetAngle: 0,
+      waypoints: [
+        { x: 1340, y: 240 },
+        { x: 1340, y: 840 },
+      ],
+      wpIndex: 1,
+      patrolSpeed: 92,
+      investigateSpeed: 120,
+      chaseSpeed: 150,
+      pauseTimer: 0,
+      pauseDuration: 0.4,
+      fov: 1.05,
+      range: 230,
+      detectRate: 1.45,
+      awarenessRange: 185,
+      behavior: "hunter",
+      unpredictable: false,
+      mode: "investigate",
+      suspicion: 0.55,
+      investigatePos: { x: state.player.x, y: state.player.y },
+      investigateTimer: 4.5,
+      stride: 0,
+      sweepBase: 0,
+      sweepTimer: 0,
+    });
+  }
+
+  function tryAmbushBoss() {
+    const b = state.boss;
+    const p = state.player;
+    if (!b || b.defeated || !p) return false;
+    const dist = Math.hypot(p.x - b.x, p.y - b.y);
+    if (dist <= 56 && (p.isHidden || b.mode !== "alert")) {
+      damageBoss(35, "STEALTH AMBUSH!");
+      return true;
+    }
+    return false;
+  }
+
+  function updateBoss(dt) {
+    const b = state.boss;
+    const p = state.player;
+    if (!b || b.defeated || !p) return;
+
+    if (b.stunTimer > 0) b.stunTimer = Math.max(0, b.stunTimer - dt);
+    if (b.envCooldown > 0) b.envCooldown = Math.max(0, b.envCooldown - dt);
+
+    // Environmental hazard damage to boss (active laser grids, moving lasers, moving drones)
+    if (b.envCooldown <= 0) {
+      for (const lg of state.laserGrids) {
+        if (!lg.active) continue;
+        const vx = lg.x2 - lg.x1;
+        const vy = lg.y2 - lg.y1;
+        const l2 = vx * vx + vy * vy;
+        const t = l2 > 0 ? clamp(((b.x - lg.x1) * vx + (b.y - lg.y1) * vy) / l2, 0, 1) : 0;
+        if (Math.hypot(b.x - (lg.x1 + vx * t), b.y - (lg.y1 + vy * t)) < 24) {
+          b.envCooldown = 1.2;
+          damageBoss(30, "LASER TRAP!");
+          break;
+        }
+      }
+      if (b.envCooldown <= 0) {
+        for (const ml of state.movingLasers) {
+          const vx = ml.curX2 - ml.curX1;
+          const vy = ml.curY2 - ml.curY1;
+          const l2 = vx * vx + vy * vy;
+          const t = l2 > 0 ? clamp(((b.x - ml.curX1) * vx + (b.y - ml.curY1) * vy) / l2, 0, 1) : 0;
+          if (Math.hypot(b.x - (ml.curX1 + vx * t), b.y - (ml.curY1 + vy * t)) < 24) {
+            b.envCooldown = 1.2;
+            damageBoss(30, "SWEEP LASER!");
+            break;
+          }
+        }
+      }
+    }
+
+    if (b.stunTimer <= 0) {
+      const sees = canSeePlayer(b.x, b.y, b.angle, b.fov, b.range);
+      if (sees) {
+        b.suspicion = Math.min(1, b.suspicion + dt * b.detectRate);
+        if (b.suspicion >= 1 && b.mode !== "alert") {
+          b.mode = "alert";
+          triggerWarehouseAlarm(p.x, p.y);
+        }
+      } else {
+        b.suspicion = Math.max(0, b.suspicion - dt * 0.3);
+        if (b.suspicion <= 0.15) b.mode = "patrol";
+      }
+
+      // Movement
+      if (b.mode === "alert") {
+        const dx = p.x - b.x;
+        const dy = p.y - b.y;
+        const dist = Math.hypot(dx, dy);
+        b.angle = rotateToward(b.angle, Math.atan2(dy, dx), dt * 5.2);
+        if (dist > 60) {
+          b.x += (dx / dist) * b.chaseSpeed * dt;
+          b.y += (dy / dist) * b.chaseSpeed * dt;
+          resolveCircleCollisions(b, 20);
+        }
+      } else {
+        const wp = b.waypoints[b.wpIndex];
+        const dx = wp.x - b.x;
+        const dy = wp.y - b.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 6) {
+          b.angle = rotateToward(b.angle, Math.atan2(dy, dx), dt * 3.8);
+          b.x += (dx / dist) * b.speed * dt;
+          b.y += (dy / dist) * b.speed * dt;
+          resolveCircleCollisions(b, 20);
+        } else {
+          b.wpIndex = (b.wpIndex + 1) % b.waypoints.length;
+        }
+      }
+
+      // Multiple attack patterns when alerted or player is nearby
+      b.attackTimer -= dt;
+      if (b.attackTimer <= 0 && (b.mode === "alert" || Math.hypot(p.x - b.x, p.y - b.y) < 320)) {
+        b.attackTimer = 2.4;
+        b.attackPattern = (b.attackPattern + 1) % 2;
+        if (b.attackPattern === 0) {
+          // Pattern 1: Shockwave Pulse
+          state.bossShockwaves.push({ x: b.x, y: b.y, r: 16, maxR: 150, life: 0.65, maxLife: 0.65, hit: false });
+        } else {
+          // Pattern 2: 3-bolt Laser Barrage
+          const baseA = Math.atan2(p.y - b.y, p.x - b.x);
+          for (const offset of [-0.22, 0, 0.22]) {
+            const a = baseA + offset;
+            state.bossProjectiles.push({
+              x: b.x + Math.cos(a) * 20,
+              y: b.y + Math.sin(a) * 20,
+              vx: Math.cos(a) * 290,
+              vy: Math.sin(a) * 290,
+              life: 2.2,
+            });
+          }
+        }
+      }
+    }
+
+    // Update boss shockwaves
+    for (let i = state.bossShockwaves.length - 1; i >= 0; i--) {
+      const sw = state.bossShockwaves[i];
+      sw.life -= dt;
+      sw.r = 16 + (sw.maxR - 16) * (1 - sw.life / sw.maxLife);
+      if (!sw.hit && !p.isHidden && Math.hypot(p.x - sw.x, p.y - sw.y) <= sw.r + PLAYER_RADIUS) {
+        sw.hit = true;
+        damagePlayer(20, "SHOCKWAVE! -20 HP", "Commander Vex's shockwave drained your health.");
+      }
+      if (sw.life <= 0) state.bossShockwaves.splice(i, 1);
+    }
+
+    // Update boss laser projectiles
+    for (let i = state.bossProjectiles.length - 1; i >= 0; i--) {
+      const bp = state.bossProjectiles[i];
+      bp.life -= dt;
+      bp.x += bp.vx * dt;
+      bp.y += bp.vy * dt;
+      if (Math.hypot(p.x - bp.x, p.y - bp.y) < PLAYER_RADIUS + 6) {
+        state.bossProjectiles.splice(i, 1);
+        damagePlayer(15, "LASER BOLT! -15 HP", "Commander Vex's laser barrage defeated you.");
+        continue;
+      }
+      const hitWall = state.solidRects.some((r) => pointInRect(bp.x, bp.y, r));
+      if (hitWall || bp.life <= 0) {
+        state.bossProjectiles.splice(i, 1);
       }
     }
   }
@@ -3116,6 +3372,10 @@
       const coneState = dr.suspicion >= 0.2 ? "alert" : "camera";
       drawVisionCone(dr.x, dr.y, dr.angle, dr.fov, dr.range, coneState, 28);
     }
+    if (state.boss && !state.boss.defeated) {
+      const b = state.boss;
+      drawVisionCone(b.x, b.y, b.angle, b.fov, b.range, b.mode === "alert" ? "alert" : "caution", 36);
+    }
     for (const g of state.guards) {
       const coneState = g.mode === "alert" ? "alert" : g.suspicion >= 0.25 ? "caution" : "patrol";
       drawVisionCone(g.x, g.y, g.angle, g.fov, g.range, coneState, 38);
@@ -3130,6 +3390,7 @@
     // 7. Player character & patrolling guards
     drawPlayer();
     drawGuards();
+    drawBoss();
 
     // 8. Solid warehouse walls, security doors, laser grids, obstacles & drums
     drawObstaclesAndWalls();
@@ -3630,6 +3891,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawMovingLasers() {
     for (const ml of state.movingLasers) {
       ctx.save();
@@ -3659,6 +3993,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawDrones() {
     for (const dr of state.drones) {
       ctx.save();
@@ -3683,6 +4090,79 @@
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
   }
 
   function drawLaserGrids() {
@@ -3727,6 +4207,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawMovingLasers() {
     for (const ml of state.movingLasers) {
       ctx.save();
@@ -3756,6 +4309,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawDrones() {
     for (const dr of state.drones) {
       ctx.save();
@@ -3780,6 +4406,79 @@
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
   }
 
   function drawDeliveryAnimations() {
@@ -3923,6 +4622,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawMovingLasers() {
     for (const ml of state.movingLasers) {
       ctx.save();
@@ -3952,6 +4724,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawDrones() {
     for (const dr of state.drones) {
       ctx.save();
@@ -3976,6 +4821,79 @@
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
   }
 
   function drawLaserGrids() {
@@ -4020,6 +4938,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawMovingLasers() {
     for (const ml of state.movingLasers) {
       ctx.save();
@@ -4049,6 +5040,79 @@
     }
   }
 
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
+  }
+
   function drawDrones() {
     for (const dr of state.drones) {
       ctx.save();
@@ -4073,6 +5137,79 @@
       ctx.fill();
       ctx.restore();
     }
+  }
+
+  function drawBoss() {
+    const b = state.boss;
+    if (!b || b.defeated) return;
+
+    // Shockwaves
+    for (const sw of state.bossShockwaves) {
+      ctx.save();
+      ctx.globalAlpha = clamp(sw.life / sw.maxLife, 0, 1);
+      ctx.strokeStyle = "#f43f5e";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Laser projectiles
+    for (const bp of state.bossProjectiles) {
+      ctx.save();
+      ctx.fillStyle = "#fca5a5";
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(bp.x, bp.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Commander body
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.angle);
+
+    ctx.fillStyle = b.stunTimer > 0 ? "#451a03" : "#1e1b4b";
+    ctx.strokeStyle = b.mode === "alert" ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f43f5e";
+    ctx.fillRect(10, -7, 6, 14);
+    ctx.restore();
+
+    // Boss Health Bar & Ambush prompt
+    const bw = 64;
+    const bx = b.x - bw / 2;
+    const by = b.y - 34;
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(bx, by, (bw * b.health) / b.maxHealth, 5);
+
+    ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#fde68a";
+    ctx.textAlign = "center";
+    ctx.fillText(b.name, b.x, by - 4);
+
+    const p = state.player;
+    if (p && Math.hypot(p.x - b.x, p.y - b.y) <= 56 && (p.isHidden || b.mode !== "alert")) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+      ctx.strokeStyle = "#6ee7b7";
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.strokeRect(b.x - 36, b.y + 24, 72, 14);
+      ctx.fillStyle = "#6ee7b7";
+      ctx.fillText("[E] AMBUSH", b.x, b.y + 34);
+    }
+    ctx.restore();
   }
 
   function drawDeliveryAnimations() {
