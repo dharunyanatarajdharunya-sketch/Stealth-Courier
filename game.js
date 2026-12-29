@@ -76,12 +76,14 @@
   // ========================================================================
 
   const ENTRY_ZONE = { x: 34, y: 286, w: 136, h: 148 };
-  // Four dedicated color-coded delivery destinations matched to PKG-1..PKG-4
+  // Six dedicated color-coded delivery destinations matched to PKG-1..PKG-6
   const DELIVERY_BAYS = [
-    { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1106, y: 96, w: 116, h: 86 },
-    { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1106, y: 224, w: 116, h: 86 },
-    { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1106, y: 352, w: 116, h: 86 },
-    { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1106, y: 480, w: 116, h: 86 },
+    { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1106, y: 60, w: 116, h: 80 },
+    { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1106, y: 158, w: 116, h: 80 },
+    { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1106, y: 256, w: 116, h: 80 },
+    { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1106, y: 354, w: 116, h: 80 },
+    { id: "d5", pkgId: "p5", order: 5, label: "BAY-E", short: "E", color: "#ec4899", rgb: "236, 72, 153", x: 1106, y: 452, w: 116, h: 80 },
+    { id: "d6", pkgId: "p6", order: 6, label: "BAY-F", short: "F", color: "#22d3ee", rgb: "34, 211, 238", x: 1106, y: 550, w: 116, h: 80 },
   ];
   const PLAYER_SPAWN = { x: 96, y: 360 };
 
@@ -234,10 +236,12 @@
     entryZone: { x: 34, y: 466, w: 136, h: 148 },
     playerSpawn: { x: 96, y: 540 },
     deliveryBays: [
-      { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 130, w: 116, h: 86 },
-      { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 315, w: 116, h: 86 },
-      { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 500, w: 116, h: 86 },
-      { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1756, y: 685, w: 116, h: 86 },
+      { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 80, w: 116, h: 82 },
+      { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 230, w: 116, h: 82 },
+      { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 380, w: 116, h: 82 },
+      { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1756, y: 530, w: 116, h: 82 },
+      { id: "d5", pkgId: "p5", order: 5, label: "BAY-E", short: "E", color: "#ec4899", rgb: "236, 72, 153", x: 1756, y: 680, w: 116, h: 82 },
+      { id: "d6", pkgId: "p6", order: 6, label: "BAY-F", short: "F", color: "#22d3ee", rgb: "34, 211, 238", x: 1756, y: 830, w: 116, h: 82 },
     ],
     walkways: [
       // West receiving & main central freight spine
@@ -412,10 +416,12 @@
     entryZone: { x: 34, y: 466, w: 120, h: 148 },
     playerSpawn: { x: 92, y: 540 },
     deliveryBays: [
-      { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 130, w: 116, h: 86 },
-      { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 315, w: 116, h: 86 },
-      { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 500, w: 116, h: 86 },
-      { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1756, y: 685, w: 116, h: 86 },
+      { id: "d1", pkgId: "p1", order: 1, label: "BAY-A", short: "A", color: "#38bdf8", rgb: "56, 189, 248", x: 1756, y: 80, w: 116, h: 82 },
+      { id: "d2", pkgId: "p2", order: 2, label: "BAY-B", short: "B", color: "#10b981", rgb: "16, 185, 129", x: 1756, y: 230, w: 116, h: 82 },
+      { id: "d3", pkgId: "p3", order: 3, label: "BAY-C", short: "C", color: "#a855f7", rgb: "168, 85, 247", x: 1756, y: 380, w: 116, h: 82 },
+      { id: "d4", pkgId: "p4", order: 4, label: "BAY-D", short: "D", color: "#f59e0b", rgb: "245, 158, 11", x: 1756, y: 530, w: 116, h: 82 },
+      { id: "d5", pkgId: "p5", order: 5, label: "BAY-E", short: "E", color: "#ec4899", rgb: "236, 72, 153", x: 1756, y: 680, w: 116, h: 82 },
+      { id: "d6", pkgId: "p6", order: 6, label: "BAY-F", short: "F", color: "#22d3ee", rgb: "34, 211, 238", x: 1756, y: 830, w: 116, h: 82 },
     ],
     walkways: [
       { x: 154, y: 512, w: 1602, h: 56 },
@@ -554,10 +560,12 @@
       timeLimit: 110,
       layout: LVL1_LAYOUT,
       packages: [
-        { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
-        { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 658, y: 360, label: "PKG-2", zone: "Freight Lane" },
-        { id: "p3", order: 3, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 574, y: 620, label: "PKG-3", zone: "South Bay" },
-        { id: "p4", order: 4, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 932, y: 360, label: "PKG-4", zone: "East Vault" },
+        { id: "p1", order: 1, weight: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
+        { id: "p2", order: 2, weight: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 658, y: 360, label: "PKG-2", zone: "Freight Lane" },
+        { id: "p3", order: 3, weight: 1, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 574, y: 620, label: "PKG-3", zone: "South Bay" },
+        { id: "p4", order: 4, weight: 2, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 932, y: 360, label: "PKG-4", zone: "East Vault" },
+        { id: "p5", order: 5, weight: 2, bayId: "d5", bayShort: "E", bayColor: "#ec4899", x: 306, y: 480, label: "PKG-5", zone: "West Bay" },
+        { id: "p6", order: 6, weight: 3, bayId: "d6", bayShort: "F", bayColor: "#22d3ee", x: 980, y: 180, label: "PKG-6", zone: "East North" },
       ],
       guards: [
         {
@@ -637,10 +645,12 @@
       timeLimit: 145,
       layout: LVL2_LAYOUT,
       packages: [
-        { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 710, y: 260, label: "PKG-1", zone: "Storage Room A" },
-        { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
-        { id: "p3", order: 3, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 710, y: 820, label: "PKG-3", zone: "Storage Room B" },
-        { id: "p4", order: 4, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 1580, y: 540, label: "PKG-4", zone: "Restricted Vault" },
+        { id: "p1", order: 1, weight: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 710, y: 260, label: "PKG-1", zone: "Storage Room A" },
+        { id: "p2", order: 2, weight: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
+        { id: "p3", order: 3, weight: 1, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 710, y: 820, label: "PKG-3", zone: "Storage Room B" },
+        { id: "p4", order: 4, weight: 2, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 1580, y: 540, label: "PKG-4", zone: "Restricted Vault" },
+        { id: "p5", order: 5, weight: 2, bayId: "d5", bayShort: "E", bayColor: "#ec4899", x: 320, y: 540, label: "PKG-5", zone: "West Corridor" },
+        { id: "p6", order: 6, weight: 3, bayId: "d6", bayShort: "F", bayColor: "#22d3ee", x: 1420, y: 220, label: "PKG-6", zone: "North Vault" },
       ],
       guards: [
         {
@@ -732,10 +742,12 @@
       timeLimit: 165,
       layout: LVL3_LAYOUT,
       packages: [
-        { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 960, y: 120, label: "PKG-1", zone: "North Corridor" },
-        { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
-        { id: "p3", order: 3, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 960, y: 960, label: "PKG-3", zone: "South Corridor" },
-        { id: "p4", order: 4, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 1580, y: 540, label: "PKG-4", zone: "Restricted Vault" },
+        { id: "p1", order: 1, weight: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 960, y: 120, label: "PKG-1", zone: "North Corridor" },
+        { id: "p2", order: 2, weight: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
+        { id: "p3", order: 3, weight: 1, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 960, y: 960, label: "PKG-3", zone: "South Corridor" },
+        { id: "p4", order: 4, weight: 2, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 1580, y: 540, label: "PKG-4", zone: "Black-Site Vault" },
+        { id: "p5", order: 5, weight: 2, bayId: "d5", bayShort: "E", bayColor: "#ec4899", x: 320, y: 540, label: "PKG-5", zone: "West Choke" },
+        { id: "p6", order: 6, weight: 3, bayId: "d6", bayShort: "F", bayColor: "#22d3ee", x: 1420, y: 220, label: "PKG-6", zone: "North Vault" },
       ],
       guards: [
         {
@@ -1514,6 +1526,10 @@
     return state.packages.filter((pkg) => pkg.delivered);
   }
 
+  function getCarriedWeight() {
+    return getCarriedPackages().reduce((sum, pkg) => sum + (pkg.weight || 1), 0);
+  }
+
   function getCargoHealthPct() {
     const collected = getCollectedPackages();
     if (collected.length === 0) return null;
@@ -1668,9 +1684,9 @@
     const col = amount >= 16 ? "#fca5a5" : "#fde68a";
     addFloatingText(p.x, p.y - 28, `${label} -${Math.round(amount)}%`, col);
 
-    const hpPct = getCargoHealthPct();
-    if (hpPct !== null && hpPct <= 0) {
-      triggerCaught("Fragile packages were ruined by dangerous collisions and rough handling.");
+    // Require every package to remain 100% undamaged throughout the mission
+    if (collected.some((pkg) => pkg.health < 100)) {
+      triggerCaught("A fragile package was damaged! Every package must remain 100% undamaged.");
       return;
     }
 
@@ -1905,6 +1921,11 @@
   function triggerDash() {
     const p = state.player;
     if (p.dashCooldown > 0 || p.dashTimer > 0) return;
+    if (getCarriedWeight() >= 6) {
+      sfx.lockedDrop();
+      addFloatingText(p.x, p.y - 26, "HEAVY CARGO: NO DASH!", "#fca5a5");
+      return;
+    }
 
     let dx = 0;
     let dy = 0;
@@ -2412,7 +2433,9 @@
         }
       }
 
-      const targetSpeed = p.sneaking ? SNEAK_SPEED : WALK_SPEED;
+      const baseSpeed = p.sneaking ? SNEAK_SPEED : WALK_SPEED;
+      const weightPenalty = Math.max(0.58, 1 - getCarriedWeight() * 0.045);
+      const targetSpeed = baseSpeed * weightPenalty;
       // Frame-rate-independent smooth acceleration
       const accelBlend = 1 - Math.exp(-16 * dt);
       p.vx += (ix * targetSpeed - p.vx) * accelBlend;
