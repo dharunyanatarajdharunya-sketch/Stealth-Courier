@@ -417,6 +417,99 @@ body {
   gap: 6px;
 }
 
+.level-switch {
+  display: inline-flex;
+  align-items: center;
+  background: #0c1219;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.lvl-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 4px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lvl-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.lvl-btn.active {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fde68a;
+}
+
+.lvl-btn.locked,
+.lvl-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.overlay-btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.secondary-btn {
+  appearance: none;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  cursor: pointer;
+  min-width: 146px;
+  padding: 11px 22px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.secondary-btn:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.95);
+  border-color: rgba(56, 189, 248, 0.55);
+  transform: translateY(-1px);
+}
+
+.secondary-btn.locked,
+.secondary-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.unlock-banner {
+  display: inline-block;
+  margin: 2px auto 12px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  animation: pulse-alert 0.85s ease-in-out infinite alternate;
+}
+
+.hidden {
+  display: none !important;
+}
+
 .hud-btn {
   appearance: none;
   border: 1px solid var(--border-subtle);

@@ -13,7 +13,7 @@
       <div class="hud-brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">STEALTH COURIER</span>
-        <span class="brand-sector">DEPOT-04</span>
+        <span class="brand-sector" id="sector-badge">LVL 1 • DEPOT-04</span>
       </div>
 
       <div class="hud-stats">
@@ -61,10 +61,14 @@
       </div>
 
       <div class="hud-actions">
+        <div class="level-switch" aria-label="Level selection">
+          <button id="lvl1-btn" class="lvl-btn active" type="button" title="Play Level 1">L1</button>
+          <button id="lvl2-btn" class="lvl-btn locked" type="button" disabled title="Complete Level 1 to unlock Level 2">L2 🔒</button>
+        </div>
         <button id="mute-btn" class="hud-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
           SFX: ON
         </button>
-        <button id="restart-btn" class="hud-btn" type="button" title="Restart run (R)" aria-label="Restart game">
+        <button id="restart-btn" class="hud-btn" type="button" title="Restart current level (R)" aria-label="Restart game">
           RESTART
         </button>
       </div>
@@ -81,8 +85,8 @@
             <div class="card-kicker">NIGHT SHIFT • SECTOR 04</div>
             <h1 class="card-title">STEALTH COURIER</h1>
             <p class="card-subtitle">
-              Evade the patrolling security guard's vision cone across the warehouse floor.
-              Collect all <strong>3 Fragile Packages</strong> and deliver them to the <strong>Drop Zone</strong>.
+              Evade the security guard, hide behind boxes, walls, and shelves, and deliver all
+              <strong>3 Fragile Packages</strong> safely to their matching bays (<strong>BAY-A</strong>, <strong>BAY-B</strong>, <strong>BAY-C</strong>).
             </p>
             <div class="card-legend">
               <div class="legend-item">
@@ -91,7 +95,7 @@
               </div>
               <div class="legend-item">
                 <span class="legend-swatch swatch-cover"></span>
-                <span>Cover &amp; Walls</span>
+                <span>Hide Behind Cover</span>
               </div>
               <div class="legend-item">
                 <span class="legend-swatch swatch-fragile"></span>
@@ -99,10 +103,13 @@
               </div>
               <div class="legend-item">
                 <span class="legend-swatch swatch-drop"></span>
-                <span>Drop Zone</span>
+                <span>Matching Bays (A/B/C)</span>
               </div>
             </div>
-            <button id="start-btn" class="primary-btn" type="button">PLAY</button>
+            <div class="overlay-btn-row">
+              <button id="start-btn" class="primary-btn" type="button">PLAY LEVEL 1</button>
+              <button id="start-lvl2-btn" class="secondary-btn locked" type="button" disabled>LEVEL 2 🔒</button>
+            </div>
             <div class="card-hint">
               <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
               <span><kbd>E</kbd> Collect</span>
@@ -115,15 +122,16 @@
         <!-- Victory Overlay -->
         <div class="overlay hidden" id="win-overlay">
           <div class="overlay-card victory">
-            <div class="card-kicker">DELIVERY CONFIRMED</div>
-            <h2 class="card-title">PACKAGES DELIVERED</h2>
+            <div class="card-kicker" id="win-kicker">DELIVERY CONFIRMED</div>
+            <h2 class="card-title" id="win-title">ALL PACKAGES DELIVERED</h2>
+            <div class="unlock-banner hidden" id="unlock-banner">LEVEL 2 UNLOCKED — DEPOT-09</div>
             <div class="result-grid">
               <div class="result-box">
                 <span class="result-label">TIME</span>
                 <span class="result-value mono" id="win-time">00:00</span>
               </div>
               <div class="result-box">
-                <span class="result-label">FRAGILE</span>
+                <span class="result-label">DELIVERED</span>
                 <span class="result-value mono" id="win-packages">3 / 3</span>
               </div>
               <div class="result-box">
@@ -135,7 +143,10 @@
                 <span class="result-value grade" id="win-grade">S</span>
               </div>
             </div>
-            <button id="win-restart-btn" class="primary-btn" type="button">PLAY AGAIN</button>
+            <div class="overlay-btn-row">
+              <button id="next-level-btn" class="primary-btn hidden" type="button">PLAY LEVEL 2 →</button>
+              <button id="win-restart-btn" class="primary-btn" type="button">REPLAY</button>
+            </div>
           </div>
         </div>
 
