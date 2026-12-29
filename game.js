@@ -519,6 +519,28 @@
       { id: "lg3", x1: 1470, y1: 140, x2: 1470, y2: 280, onDur: 2.0, offDur: 1.7, phase: 0.8 },
       { id: "lg4", x1: 1470, y1: 800, x2: 1470, y2: 940, onDur: 2.0, offDur: 1.7, phase: 2.2 },
     ],
+    movingLasers: [
+      { id: "ml1", x1: 420, y1: 410, x2: 420, y2: 670, startX: 420, endX: 640, speed: 68, pauseDur: 0.4 },
+      { id: "ml2", x1: 1520, y1: 280, x2: 1640, y2: 280, startY: 280, endY: 780, speed: 74, pauseDur: 0.4 },
+    ],
+    drones: [
+      {
+        id: "dr1",
+        waypoints: [{ x: 520, y: 240 }, { x: 880, y: 240 }],
+        speed: 84,
+        fov: 0.72,
+        range: 195,
+        spinSpeed: 1.6,
+      },
+      {
+        id: "dr2",
+        waypoints: [{ x: 1540, y: 220 }, { x: 1540, y: 860 }],
+        speed: 92,
+        fov: 0.76,
+        range: 205,
+        spinSpeed: 1.8,
+      },
+    ],
   };
 
   // Three Fragile Packages & Multi-Level Configurations (Level 1 + unlocked Level 2)
@@ -1320,6 +1342,8 @@
     switches: [],
     securityDoors: [],
     laserGrids: [],
+    movingLasers: [],
+    drones: [],
     laserCooldown: 0,
     layout: LVL1_LAYOUT,
     worldW: 1280,
@@ -1700,6 +1724,26 @@
     state.laserGrids = (L.laserGrids || []).map((lg) => ({
       ...lg,
       active: true,
+    }));
+
+    state.movingLasers = (L.movingLasers || []).map((ml) => ({
+      ...ml,
+      t: 0,
+      dir: 1,
+      pauseTimer: 0,
+      curX1: ml.x1,
+      curY1: ml.y1,
+      curX2: ml.x2,
+      curY2: ml.y2,
+    }));
+
+    state.drones = (L.drones || []).map((dr) => ({
+      ...dr,
+      x: dr.waypoints[0].x,
+      y: dr.waypoints[0].y,
+      wpIndex: 1,
+      angle: 0,
+      suspicion: 0,
     }));
 
     rebuildOccluders();
@@ -2157,6 +2201,8 @@
     updateMovingPlatforms(dt);
     updateSecurityDoors(dt);
     updateLaserGrids(dt);
+    updateMovingLasers(dt);
+    updateDrones(dt, true);
     updatePlayer(dt);
     updateCamera(dt);
     updateCameras(dt, true);
@@ -2237,6 +2283,84 @@
         state.laserCooldown = 0.85;
         triggerWarehouseAlarm(p.x, p.y);
         damagePlayer(20, "LASER HIT! -20 HP", "You walked into an active security laser grid.");
+      }
+    }
+  }
+
+  function updateMovingLasers(dt) {
+    const p = state.player;
+    for (const ml of state.movingLasers) {
+      if (ml.pauseTimer > 0) {
+        ml.pauseTimer = Math.max(0, ml.pauseTimer - dt);
+      } else {
+        const isHoriz = ml.startX !== undefined && ml.endX !== undefined;
+        const span = isHoriz ? Math.abs(ml.endX - ml.startX) : Math.abs(ml.endY - ml.startY);
+        if (span > 1) {
+          ml.t += (ml.speed * dt * ml.dir) / span;
+          if (ml.t >= 1) {
+            ml.t = 1;
+            ml.dir = -1;
+            ml.pauseTimer = ml.pauseDur;
+          } else if (ml.t <= 0) {
+            ml.t = 0;
+            ml.dir = 1;
+            ml.pauseTimer = ml.pauseDur;
+          }
+          if (isHoriz) {
+            const x = ml.startX + (ml.endX - ml.startX) * ml.t;
+            ml.curX1 = x;
+            ml.curX2 = x;
+          } else {
+            const y = ml.startY + (ml.endY - ml.startY) * ml.t;
+            ml.curY1 = y;
+            ml.curY2 = y;
+          }
+        }
+      }
+
+      if (!p || state.phase !== "playing" || state.laserCooldown > 0) continue;
+      const vx = ml.curX2 - ml.curX1;
+      const vy = ml.curY2 - ml.curY1;
+      const lenSq = vx * vx + vy * vy;
+      const proj = lenSq > 0 ? clamp(((p.x - ml.curX1) * vx + (p.y - ml.curY1) * vy) / lenSq, 0, 1) : 0;
+      const cx = ml.curX1 + vx * proj;
+      const cy = ml.curY1 + vy * proj;
+      if (Math.hypot(p.x - cx, p.y - cy) < PLAYER_RADIUS + 3) {
+        state.laserCooldown = 0.85;
+        triggerWarehouseAlarm(p.x, p.y);
+        damagePlayer(20, "MOVING LASER! -20 HP", "You were hit by a sweeping laser barrier.");
+      }
+    }
+  }
+
+  function updateDrones(dt, canDetect) {
+    for (const dr of state.drones) {
+      const wp = dr.waypoints[dr.wpIndex];
+      const dx = wp.x - dr.x;
+      const dy = wp.y - dr.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 4) {
+        dr.x += (dx / dist) * dr.speed * dt;
+        dr.y += (dy / dist) * dr.speed * dt;
+      } else {
+        dr.wpIndex = (dr.wpIndex + 1) % dr.waypoints.length;
+      }
+      dr.angle += dr.spinSpeed * dt;
+
+      if (!canDetect) {
+        dr.suspicion = 0;
+        continue;
+      }
+      const sees = canSeePlayer(dr.x, dr.y, dr.angle, dr.fov, dr.range);
+      if (sees) {
+        dr.suspicion = Math.min(1, dr.suspicion + dt * 1.4);
+        if (dr.suspicion >= 1) {
+          sfx.alert();
+          triggerWarehouseAlarm(state.player.x, state.player.y);
+          dr.suspicion = 0.85;
+        }
+      } else {
+        dr.suspicion = Math.max(0, dr.suspicion - dt * 0.5);
       }
     }
   }
@@ -2965,6 +3089,10 @@
       const coneState = cam.suspicion >= 0.2 ? "alert" : "camera";
       drawVisionCone(cam.x, cam.y, cam.angle, cam.fov, cam.range, coneState, 32);
     }
+    for (const dr of state.drones) {
+      const coneState = dr.suspicion >= 0.2 ? "alert" : "camera";
+      drawVisionCone(dr.x, dr.y, dr.angle, dr.fov, dr.range, coneState, 28);
+    }
     for (const g of state.guards) {
       const coneState = g.mode === "alert" ? "alert" : g.suspicion >= 0.25 ? "caution" : "patrol";
       drawVisionCone(g.x, g.y, g.angle, g.fov, g.range, coneState, 38);
@@ -2984,6 +3112,8 @@
     drawObstaclesAndWalls();
     drawSecurityDoors();
     drawLaserGrids();
+    drawMovingLasers();
+    drawDrones();
     drawDrums();
 
     // 9. Wall-mounted security cameras (drawn above wall edges)
@@ -3477,6 +3607,61 @@
     }
   }
 
+  function drawMovingLasers() {
+    for (const ml of state.movingLasers) {
+      ctx.save();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 4;
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fee2e2";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#fca5a5";
+      ctx.beginPath();
+      ctx.arc(ml.curX1, ml.curY1, 5, 0, Math.PI * 2);
+      ctx.arc(ml.curX2, ml.curY2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawDrones() {
+    for (const dr of state.drones) {
+      ctx.save();
+      ctx.translate(dr.x, dr.y);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.arc(4, 10, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(dr.angle);
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#f87171";
+      ctx.beginPath();
+      ctx.arc(5, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawLaserGrids() {
     for (const lg of state.laserGrids) {
       ctx.save();
@@ -3514,6 +3699,61 @@
       ctx.beginPath();
       ctx.arc(lg.x1, lg.y1, 4.5, 0, Math.PI * 2);
       ctx.arc(lg.x2, lg.y2, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawMovingLasers() {
+    for (const ml of state.movingLasers) {
+      ctx.save();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 4;
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fee2e2";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#fca5a5";
+      ctx.beginPath();
+      ctx.arc(ml.curX1, ml.curY1, 5, 0, Math.PI * 2);
+      ctx.arc(ml.curX2, ml.curY2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawDrones() {
+    for (const dr of state.drones) {
+      ctx.save();
+      ctx.translate(dr.x, dr.y);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.arc(4, 10, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(dr.angle);
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#f87171";
+      ctx.beginPath();
+      ctx.arc(5, 0, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -3660,6 +3900,61 @@
     }
   }
 
+  function drawMovingLasers() {
+    for (const ml of state.movingLasers) {
+      ctx.save();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 4;
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fee2e2";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#fca5a5";
+      ctx.beginPath();
+      ctx.arc(ml.curX1, ml.curY1, 5, 0, Math.PI * 2);
+      ctx.arc(ml.curX2, ml.curY2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawDrones() {
+    for (const dr of state.drones) {
+      ctx.save();
+      ctx.translate(dr.x, dr.y);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.arc(4, 10, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(dr.angle);
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#f87171";
+      ctx.beginPath();
+      ctx.arc(5, 0, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function drawLaserGrids() {
     for (const lg of state.laserGrids) {
       ctx.save();
@@ -3697,6 +3992,61 @@
       ctx.beginPath();
       ctx.arc(lg.x1, lg.y1, 4.5, 0, Math.PI * 2);
       ctx.arc(lg.x2, lg.y2, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawMovingLasers() {
+    for (const ml of state.movingLasers) {
+      ctx.save();
+      ctx.strokeStyle = "#ef4444";
+      ctx.lineWidth = 4;
+      ctx.shadowColor = "#ef4444";
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#fee2e2";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ml.curX1, ml.curY1);
+      ctx.lineTo(ml.curX2, ml.curY2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = "#fca5a5";
+      ctx.beginPath();
+      ctx.arc(ml.curX1, ml.curY1, 5, 0, Math.PI * 2);
+      ctx.arc(ml.curX2, ml.curY2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawDrones() {
+    for (const dr of state.drones) {
+      ctx.save();
+      ctx.translate(dr.x, dr.y);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.arc(4, 10, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(dr.angle);
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#38bdf8";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = dr.suspicion >= 0.2 ? "#ef4444" : "#f87171";
+      ctx.beginPath();
+      ctx.arc(5, 0, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
