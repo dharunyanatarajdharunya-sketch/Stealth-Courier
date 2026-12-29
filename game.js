@@ -717,53 +717,95 @@
       ],
       guards: [
         {
-          name: "Alpha Guard",
+          name: "Alpha Sweeper",
+          behavior: "sweeper",
+          unpredictable: true,
           waypoints: [
             { x: 492, y: 112 },
             { x: 950, y: 112 },
             { x: 950, y: 318 },
             { x: 492, y: 318 },
           ],
-          patrolSpeed: 74,
-          investigateSpeed: 98,
-          chaseSpeed: 134,
-          pauseDuration: 0.7,
-          fov: 1.02,
-          range: 235,
-          detectRate: 1.25,
-          awarenessRange: 160,
+          patrolSpeed: 84,
+          investigateSpeed: 110,
+          chaseSpeed: 144,
+          pauseDuration: 0.65,
+          fov: 1.24,
+          range: 260,
+          detectRate: 1.35,
+          awarenessRange: 175,
         },
         {
-          name: "Beta Guard",
+          name: "Beta Sentinel",
+          behavior: "sentinel",
+          unpredictable: true,
           waypoints: [
             { x: 492, y: 968 },
             { x: 950, y: 968 },
             { x: 950, y: 762 },
             { x: 492, y: 762 },
           ],
-          patrolSpeed: 82,
-          investigateSpeed: 106,
-          chaseSpeed: 142,
-          pauseDuration: 0.65,
-          fov: 0.92,
-          range: 255,
-          detectRate: 1.35,
-          awarenessRange: 165,
-        },
-        {
-          name: "Omega Sentry",
-          waypoints: [
-            { x: 1396, y: 180 },
-            { x: 1396, y: 900 },
-          ],
           patrolSpeed: 90,
           investigateSpeed: 116,
           chaseSpeed: 150,
           pauseDuration: 0.6,
-          fov: 1.06,
-          range: 225,
-          detectRate: 1.55,
-          awarenessRange: 175,
+          fov: 0.98,
+          range: 290,
+          detectRate: 1.45,
+          awarenessRange: 180,
+        },
+        {
+          name: "Gamma Hunter",
+          behavior: "hunter",
+          unpredictable: true,
+          waypoints: [
+            { x: 320, y: 220 },
+            { x: 320, y: 860 },
+          ],
+          patrolSpeed: 88,
+          investigateSpeed: 120,
+          chaseSpeed: 152,
+          pauseDuration: 0.55,
+          fov: 1.12,
+          range: 245,
+          detectRate: 1.4,
+          awarenessRange: 205,
+        },
+        {
+          name: "Delta Tracker",
+          behavior: "tracker",
+          unpredictable: true,
+          waypoints: [
+            { x: 1060, y: 420 },
+            { x: 1060, y: 660 },
+            { x: 1220, y: 660 },
+            { x: 1220, y: 420 },
+          ],
+          patrolSpeed: 94,
+          investigateSpeed: 122,
+          chaseSpeed: 156,
+          pauseDuration: 0.5,
+          fov: 1.16,
+          range: 255,
+          detectRate: 1.6,
+          awarenessRange: 185,
+        },
+        {
+          name: "Omega Interceptor",
+          behavior: "interceptor",
+          unpredictable: true,
+          waypoints: [
+            { x: 1396, y: 180 },
+            { x: 1396, y: 900 },
+          ],
+          patrolSpeed: 98,
+          investigateSpeed: 126,
+          chaseSpeed: 160,
+          pauseDuration: 0.55,
+          fov: 1.18,
+          range: 265,
+          detectRate: 1.65,
+          awarenessRange: 195,
         },
       ],
       cameras: [
@@ -1405,6 +1447,8 @@
         range: cfg.range,
         detectRate: cfg.detectRate ?? 1.15,
         awarenessRange: cfg.awarenessRange ?? 145,
+        behavior: cfg.behavior ?? "standard",
+        unpredictable: Boolean(cfg.unpredictable),
         mode: "patrol", // 'patrol' | 'investigate' | 'alert'
         suspicion: 0,
         investigatePos: null,
@@ -2588,6 +2632,18 @@
           g.mode = "alert";
           sfx.alert();
           triggerWarehouseAlarm(p.x, p.y);
+          // Coordinated enemy response: alert nearby allies to flank/converge
+          for (const ally of state.guards) {
+            if (ally !== g && ally.mode !== "alert") {
+              ally.mode = "investigate";
+              ally.investigatePos = {
+                x: p.x + (ally.behavior === "interceptor" ? p.vx * 0.35 : 0),
+                y: p.y + (ally.behavior === "interceptor" ? p.vy * 0.35 : 0),
+              };
+              ally.investigateTimer = Math.max(ally.investigateTimer, 5.0);
+              ally.suspicion = Math.max(ally.suspicion, 0.52);
+            }
+          }
           damagePlayer(
             GUARD_ALERT_STING,
             `DETECTED! -${GUARD_ALERT_STING} HP`,
@@ -2702,9 +2758,15 @@
           g.stride += dt * 4.6;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
-          g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
+          if (g.unpredictable && g.waypoints.length > 2 && Math.random() < 0.25) {
+            g.wpIndex = Math.floor(Math.random() * g.waypoints.length);
+          } else {
+            g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
+          }
           const nextWp = g.waypoints[g.wpIndex];
-          g.pauseTimer = g.pauseDuration;
+          g.pauseTimer = g.unpredictable
+            ? g.pauseDuration * (0.55 + Math.random() * 0.9)
+            : g.pauseDuration;
           g.sweepTimer = 0;
           g.sweepBase = Math.atan2(nextWp.y - g.y, nextWp.x - g.x);
         }
