@@ -42,14 +42,15 @@
   const alertPill = document.getElementById("alert-pill");
   const alertLabel = document.getElementById("alert-label");
   const detectFill = document.getElementById("detect-fill");
-  const cargoStatus = document.getElementById("cargo-status");
-  const bonusCountEl = document.getElementById("bonus-count");
+  const pkgPipsEl = document.getElementById("pkg-pips");
+  const pkgCountEl = document.getElementById("pkg-count");
+  const pkgStatusBadge = document.getElementById("pkg-status-badge");
   const timerDisplay = document.getElementById("timer-display");
   const objectiveText = document.getElementById("objective-text");
 
   const winTimeEl = document.getElementById("win-time");
-  const winBonusEl = document.getElementById("win-bonus");
-  const winAlertsEl = document.getElementById("win-alerts");
+  const winPackagesEl = document.getElementById("win-packages");
+  const winConditionEl = document.getElementById("win-condition");
   const winGradeEl = document.getElementById("win-grade");
   const caughtReasonEl = document.getElementById("caught-reason");
 
@@ -170,10 +171,13 @@
     );
   }
 
-  // Optional Bonus Manifest blueprints
-  const BONUS_SPAWNS = [
-    { id: "m1", x: 574, y: 102, label: "M-1" },
-    { id: "m2", x: 574, y: 620, label: "M-2" },
+  // Three Fragile Packages placed across distinct warehouse wings
+  const PACKAGE_TOUCH_RADIUS = PLAYER_RADIUS + 18;
+  const PACKAGE_INTERACT_RADIUS = PLAYER_RADIUS + 48;
+  const FRAGILE_PACKAGE_SPAWNS = [
+    { id: "p1", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
+    { id: "p2", x: 658, y: 360, label: "PKG-2", zone: "Freight Lane" },
+    { id: "p3", x: 574, y: 620, label: "PKG-3", zone: "South Bay" },
   ];
 
   // Guard initial configs
@@ -305,6 +309,15 @@
     pickup() {
       this._tone(587.33, 0.11, "triangle", 0.08);
       setTimeout(() => this._tone(880, 0.16, "triangle", 0.08), 75);
+    }
+
+    fragileBump() {
+      this._tone(1320, 0.08, "sine", 0.06, 980);
+      setTimeout(() => this._tone(1760, 0.09, "triangle", 0.045, 760), 40);
+    }
+
+    lockedDrop() {
+      this._tone(190, 0.12, "square", 0.045, 145);
     }
 
     suspicious() {
@@ -561,6 +574,9 @@
     if (code === "Space" && state.phase === "playing") {
       triggerDash();
     }
+    if (code === "KeyE" && state.phase === "playing") {
+      tryInteractPackage();
+    }
     keys.add(code);
   });
 
@@ -613,7 +629,10 @@
     player: null,
     guards: [],
     cameras: [],
-    manifests: [],
+    packages: [],
+    bumpCooldown: 0,
+    dropWarnTimer: 0,
+    floatingTexts: [],
     ripples: [],
     particles: [],
   };
@@ -678,8 +697,110 @@
     }));
   }
 
-  function createManifests() {
-    return BONUS_SPAWNS.map((m) => ({ ...m, collected: false }));
+  function createPackages() {
+    return FRAGILE_PACKAGE_SPAWNS.map((pkg) => ({
+      ...pkg,
+      collected: false,
+      delivered: false,
+      hits: 0, // 0 = intact, 1 = bruised, 2+ = cracked
+    }));
+  }
+
+  function getCollectedPackages() {
+    return state.packages.filter((pkg) => pkg.collected);
+  }
+
+  function getPackageConditionState() {
+    const collected = getCollectedPackages();
+    if (state.player && state.player.delivered) return "delivered";
+    if (collected.length === 0) return "seeking";
+    const maxHits = Math.max(...collected.map((pkg) => pkg.hits));
+    if (maxHits >= 2) return "cracked";
+    if (maxHits === 1) return "bruised";
+    if (collected.length === state.packages.length) return "ready";
+    return "intact";
+  }
+
+  function getConditionLabel(cond) {
+    if (cond === "delivered") return "DELIVERED";
+    if (cond === "seeking") return "SEEKING";
+    if (cond === "cracked") return "CRACKED";
+    if (cond === "bruised") return "BRUISED";
+    if (cond === "ready") return "ALL INTACT";
+    return "INTACT";
+  }
+
+  function addFloatingText(x, y, text, color = "#fde68a") {
+    state.floatingTexts.push({
+      x,
+      y,
+      text,
+      color,
+      life: 1.05,
+      maxLife: 1.05,
+    });
+  }
+
+  function collectPackage(pkg) {
+    if (!pkg || pkg.collected) return;
+    pkg.collected = true;
+    sfx.pickup();
+
+    const collectedCount = getCollectedPackages().length;
+    addFloatingText(
+      pkg.x,
+      pkg.y - 22,
+      `+ ${pkg.label} (${collectedCount}/${state.packages.length})`,
+      collectedCount === state.packages.length ? "#6ee7b7" : "#fde68a"
+    );
+
+    for (let i = 0; i < 16; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 42 + Math.random() * 98;
+      state.particles.push({
+        x: pkg.x,
+        y: pkg.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        size: 2.5 + Math.random() * 2.2,
+        color: i % 2 === 0 ? "#fbbf24" : "#fef08a",
+      });
+    }
+
+    updateHUD();
+  }
+
+  function tryInteractPackage() {
+    const p = state.player;
+    if (!p) return;
+    let nearest = null;
+    let bestDist = Infinity;
+    for (const pkg of state.packages) {
+      if (pkg.collected) continue;
+      const d = Math.hypot(p.x - pkg.x, p.y - pkg.y);
+      if (d <= PACKAGE_INTERACT_RADIUS && d < bestDist) {
+        bestDist = d;
+        nearest = pkg;
+      }
+    }
+    if (nearest) collectPackage(nearest);
+  }
+
+  function bumpCarriedPackages() {
+    if (state.bumpCooldown > 0) return;
+    const collected = getCollectedPackages();
+    if (collected.length === 0) return;
+
+    state.bumpCooldown = 0.65;
+    state.shake = Math.max(state.shake, 4.5);
+    sfx.fragileBump();
+    for (const pkg of collected) {
+      pkg.hits = Math.min(2, pkg.hits + 1);
+    }
+    addFloatingText(state.player.x, state.player.y - 26, "FRAGILE! BUMPED", "#fca5a5");
+    updateHUD();
   }
 
   function resetEntities() {
@@ -689,10 +810,13 @@
     state.alertState = "stealth";
     state.wasInAlert = false;
     state.shake = 0;
+    state.bumpCooldown = 0;
+    state.dropWarnTimer = 0;
     state.player = createPlayer();
     state.guards = createGuards();
     state.cameras = createCameras();
-    state.manifests = createManifests();
+    state.packages = createPackages();
+    state.floatingTexts = [];
     state.ripples = [];
     state.particles = [];
     updateHUD();
@@ -721,6 +845,9 @@
     if (state.phase !== "playing") return;
     state.phase = "won";
     state.player.delivered = true;
+    for (const pkg of state.packages) {
+      if (pkg.collected) pkg.delivered = true;
+    }
     sfx.delivered();
 
     // Burst celebration particles inside Drop Zone
@@ -739,17 +866,23 @@
       });
     }
 
-    const bonus = state.manifests.filter((m) => m.collected).length;
+    const totalPkg = state.packages.length;
+    const collectedCount = getCollectedPackages().length;
+    const maxHits = collectedCount > 0 ? Math.max(...getCollectedPackages().map((p) => p.hits)) : 0;
+    const conditionText = maxHits >= 2 ? "CRACKED" : maxHits === 1 ? "BRUISED" : "INTACT";
+
     let grade = "B";
-    if (state.alertCount === 0 && bonus === 2 && state.elapsed <= 35) grade = "S+";
-    else if (state.alertCount === 0 && bonus >= 1) grade = "S";
-    else if (state.alertCount === 0) grade = "A";
-    else if (state.alertCount <= 1) grade = "B";
+    if (state.alertCount === 0 && maxHits === 0 && state.elapsed <= 42) grade = "S+";
+    else if (state.alertCount === 0 && maxHits === 0) grade = "S";
+    else if (maxHits === 0) grade = "A";
+    else if (maxHits === 1) grade = "B";
     else grade = "C";
 
     winTimeEl.textContent = formatTime(state.elapsed);
-    winBonusEl.textContent = `${bonus} / ${state.manifests.length}`;
-    winAlertsEl.textContent = String(state.alertCount);
+    winPackagesEl.textContent = `${collectedCount} / ${totalPkg}`;
+    winConditionEl.textContent = conditionText;
+    winConditionEl.style.color =
+      maxHits >= 2 ? "#fca5a5" : maxHits === 1 ? "#fdba74" : "#6ee7b7";
     winGradeEl.textContent = grade;
 
     winOverlay.classList.remove("hidden");
@@ -966,6 +1099,16 @@
   function update(dt) {
     state.time += dt;
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 28);
+    if (state.bumpCooldown > 0) state.bumpCooldown = Math.max(0, state.bumpCooldown - dt);
+    if (state.dropWarnTimer > 0) state.dropWarnTimer = Math.max(0, state.dropWarnTimer - dt);
+
+    // Update floating status texts
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.life -= dt;
+      ft.y -= 28 * dt;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+    }
 
     // Update ambient FX
     for (let i = state.ripples.length - 1; i >= 0; i--) {
@@ -1070,6 +1213,14 @@
     p.actualSpeed = actualSpeed;
 
     // Dampen blocked velocity component against walls to prevent sticky buildup
+    const blockedWall =
+      (Math.abs(p.vx) > 1 && Math.abs(actualVx) < Math.abs(p.vx) * 0.25) ||
+      (Math.abs(p.vy) > 1 && Math.abs(actualVy) < Math.abs(p.vy) * 0.25);
+
+    if (p.dashTimer > 0 && blockedWall) {
+      bumpCarriedPackages();
+    }
+
     if (Math.abs(p.vx) > 1 && Math.abs(actualVx) < Math.abs(p.vx) * 0.25) {
       p.vx = actualVx;
     }
@@ -1134,36 +1285,35 @@
       p.stepTimer = 0.08;
     }
 
-    // Collect bonus manifests
-    for (const m of state.manifests) {
-      if (!m.collected && Math.hypot(p.x - m.x, p.y - m.y) < PLAYER_RADIUS + 18) {
-        m.collected = true;
-        sfx.pickup();
-        for (let i = 0; i < 14; i++) {
-          const a = Math.random() * Math.PI * 2;
-          const sp = 40 + Math.random() * 90;
-          state.particles.push({
-            x: m.x,
-            y: m.y,
-            vx: Math.cos(a) * sp,
-            vy: Math.sin(a) * sp,
-            life: 0.45 + Math.random() * 0.25,
-            maxLife: 0.7,
-            size: 2.5 + Math.random() * 2,
-            color: "#c084fc",
-          });
-        }
+    // Collect fragile packages on touch (or press E when nearby)
+    for (const pkg of state.packages) {
+      if (!pkg.collected && Math.hypot(p.x - pkg.x, p.y - pkg.y) < PACKAGE_TOUCH_RADIUS) {
+        collectPackage(pkg);
       }
     }
 
-    // Check delivery completion in East Drop Zone
-    if (
+    // Check delivery completion in East Drop Zone (requires all 3 fragile packages)
+    const inDropZone =
       p.x >= DROP_ZONE.x + 10 &&
       p.x <= DROP_ZONE.x + DROP_ZONE.w - 10 &&
       p.y >= DROP_ZONE.y + 10 &&
-      p.y <= DROP_ZONE.y + DROP_ZONE.h - 10
-    ) {
-      triggerWin();
+      p.y <= DROP_ZONE.y + DROP_ZONE.h - 10;
+
+    if (inDropZone) {
+      const collectedCount = getCollectedPackages().length;
+      if (collectedCount >= state.packages.length) {
+        triggerWin();
+      } else if (state.dropWarnTimer <= 0) {
+        state.dropWarnTimer = 2.0;
+        sfx.lockedDrop();
+        const remaining = state.packages.length - collectedCount;
+        addFloatingText(
+          DROP_ZONE.x + DROP_ZONE.w / 2,
+          DROP_ZONE.y - 10,
+          `NEED ${remaining} MORE PKG`,
+          "#fcd34d"
+        );
+      }
     }
   }
 
@@ -1363,24 +1513,46 @@
     alertPill.dataset.state = state.alertState;
     alertLabel.textContent = state.alertState.toUpperCase();
 
-    const collected = state.manifests.filter((m) => m.collected).length;
-    bonusCountEl.textContent = `+${collected}/${state.manifests.length}`;
+    const total = state.packages.length;
+    const collected = getCollectedPackages().length;
+    const condState = getPackageConditionState();
 
-    const primaryBadge = cargoStatus.querySelector(".cargo-primary");
+    pkgCountEl.textContent = `${collected}/${total}`;
+    pkgStatusBadge.dataset.state = condState;
+    pkgStatusBadge.textContent = getConditionLabel(condState);
+
+    const pipEls = pkgPipsEl.querySelectorAll(".pkg-pip");
+    state.packages.forEach((pkg, idx) => {
+      const pip = pipEls[idx];
+      if (!pip) return;
+      if (pkg.delivered) pip.dataset.state = "delivered";
+      else if (!pkg.collected) pip.dataset.state = "empty";
+      else if (pkg.hits >= 2) pip.dataset.state = "cracked";
+      else if (pkg.hits === 1) pip.dataset.state = "bruised";
+      else pip.dataset.state = "intact";
+    });
+
     if (state.player && state.player.delivered) {
-      primaryBadge.textContent = "DELIVERED";
-      primaryBadge.classList.add("delivered");
-      objectiveText.innerHTML = `MISSION COMPLETE: Package secured at the <strong>DROP ZONE</strong>.`;
+      objectiveText.innerHTML = `MISSION COMPLETE: All <strong>${total}/${total}</strong> fragile packages delivered (${getConditionLabel(
+        getPackageConditionState() === "delivered"
+          ? (() => {
+              const mh = Math.max(...state.packages.map((p) => p.hits));
+              return mh >= 2 ? "cracked" : mh === 1 ? "bruised" : "intact";
+            })()
+          : condState
+      )}).`;
+    } else if (state.alertState === "alert") {
+      objectiveText.innerHTML = `EVADE! Break line of sight behind crates and protect your fragile cargo.`;
+    } else if (collected >= total) {
+      objectiveText.innerHTML = `ALL <strong>${total}/${total}</strong> COLLECTED — Deliver gently to the glowing <strong>DROP ZONE</strong> (avoid wall dashes).`;
+    } else if (state.player && state.player.inShadow) {
+      objectiveText.innerHTML = `IN SHADOW — Collect <strong>${total - collected} more</strong> fragile package${
+        total - collected === 1 ? "" : "s"
+      } (touch or <kbd>E</kbd>).`;
     } else {
-      primaryBadge.textContent = "PRIMARY";
-      primaryBadge.classList.remove("delivered");
-      if (state.alertState === "alert") {
-        objectiveText.innerHTML = `EVADE! Break line of sight behind crates or walls and reach the <strong>DROP ZONE</strong>.`;
-      } else if (state.player && state.player.inShadow) {
-        objectiveText.innerHTML = `IN SHADOW — Visibility reduced. Proceed east to the <strong>DROP ZONE</strong>.`;
-      } else {
-        objectiveText.innerHTML = `OBJECTIVE: Carry the parcel to the glowing <strong>DROP ZONE</strong> (East Bay).`;
-      }
+      objectiveText.innerHTML = `OBJECTIVE: Collect <strong>${total - collected} more</strong> fragile package${
+        total - collected === 1 ? "" : "s"
+      } (touch or press <kbd>E</kbd>), then reach the <strong>DROP ZONE</strong>.`;
     }
   }
 
@@ -1426,8 +1598,8 @@
       drawVisionCone(g.x, g.y, g.angle, g.fov, g.range, coneState, 38);
     }
 
-    // 5. Optional Bonus Manifest Pickups
-    drawManifests();
+    // 5. Three Fragile Packages around the warehouse
+    drawFragilePackages();
 
     // 6. Drop shadows under walls, racks, crates, forklift, drums
     drawGeometryShadows();
@@ -1443,7 +1615,7 @@
     // 9. Wall-mounted security cameras (drawn above wall edges)
     drawCameras();
 
-    // 10. Particles
+    // 10. Particles & floating status callouts
     for (const pt of state.particles) {
       ctx.save();
       ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
@@ -1451,6 +1623,19 @@
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    for (const ft of state.floatingTexts) {
+      const alpha = clamp(ft.life / ft.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = "800 12px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(7, 11, 18, 0.85)";
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();
     }
 
@@ -1463,6 +1648,13 @@
   function drawDropZone() {
     const z = DROP_ZONE;
     const pulse = 0.5 + 0.5 * Math.sin(state.time * 3.4);
+    const collected = getCollectedPackages().length;
+    const total = state.packages.length;
+    const isReady = collected >= total;
+
+    const baseRgb = isReady ? "16, 185, 129" : "245, 158, 11";
+    const brightHex = isReady ? "#6ee7b7" : "#fcd34d";
+    const strokeHex = isReady ? "#a7f3d0" : "#fde68a";
 
     // Base glow pad
     ctx.save();
@@ -1474,8 +1666,8 @@
       z.y + z.h / 2,
       z.w * 0.72
     );
-    grad.addColorStop(0, `rgba(16, 185, 129, ${0.22 + pulse * 0.14})`);
-    grad.addColorStop(1, "rgba(16, 185, 129, 0.04)");
+    grad.addColorStop(0, `rgba(${baseRgb}, ${isReady ? 0.24 + pulse * 0.14 : 0.14 + pulse * 0.08})`);
+    grad.addColorStop(1, `rgba(${baseRgb}, 0.03)`);
     ctx.fillStyle = grad;
     ctx.fillRect(z.x, z.y, z.w, z.h);
 
@@ -1484,7 +1676,7 @@
     ctx.beginPath();
     ctx.rect(z.x, z.y, z.w, z.h);
     ctx.clip();
-    ctx.strokeStyle = "rgba(16, 185, 129, 0.16)";
+    ctx.strokeStyle = `rgba(${baseRgb}, 0.15)`;
     ctx.lineWidth = 6;
     for (let sx = z.x - z.h; sx < z.x + z.w + z.h; sx += 20) {
       ctx.beginPath();
@@ -1495,14 +1687,14 @@
     ctx.restore();
 
     // Crisp outer frame
-    ctx.strokeStyle = `rgba(52, 211, 153, ${0.65 + pulse * 0.3})`;
+    ctx.strokeStyle = `rgba(${baseRgb}, ${0.58 + pulse * 0.3})`;
     ctx.lineWidth = 2.5;
     ctx.strokeRect(z.x, z.y, z.w, z.h);
 
     // Animated corner brackets
     const bLen = 18;
-    const bOff = 4 + pulse * 3;
-    ctx.strokeStyle = "#6ee7b7";
+    const bOff = 4 + pulse * (isReady ? 4 : 1.8);
+    ctx.strokeStyle = brightHex;
     ctx.lineWidth = 3;
     const corners = [
       [z.x - bOff, z.y - bOff, 1, 1],
@@ -1521,15 +1713,15 @@
     // Center pulsing package ring
     const centerX = z.x + z.w / 2;
     const centerY = z.y + z.h / 2 - 4;
-    ctx.strokeStyle = `rgba(110, 231, 183, ${0.45 + pulse * 0.45})`;
+    ctx.strokeStyle = `rgba(${baseRgb}, ${0.42 + pulse * 0.42})`;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(centerX, centerY, 20 + pulse * 7, 0, Math.PI * 2);
+    ctx.arc(centerX, centerY, 20 + pulse * (isReady ? 8 : 4), 0, Math.PI * 2);
     ctx.stroke();
 
     // Minimal package icon
-    ctx.fillStyle = "rgba(16, 185, 129, 0.25)";
-    ctx.strokeStyle = "#a7f3d0";
+    ctx.fillStyle = `rgba(${baseRgb}, 0.24)`;
+    ctx.strokeStyle = strokeHex;
     ctx.lineWidth = 2;
     ctx.fillRect(centerX - 11, centerY - 9, 22, 18);
     ctx.strokeRect(centerX - 11, centerY - 9, 22, 18);
@@ -1540,11 +1732,11 @@
     ctx.lineTo(centerX + 11, centerY);
     ctx.stroke();
 
-    // Label
+    // Label + readiness counter
     ctx.font = "800 11px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = "#6ee7b7";
+    ctx.fillStyle = brightHex;
     ctx.textAlign = "center";
-    ctx.fillText("DROP ZONE", centerX, z.y + z.h - 12);
+    ctx.fillText(isReady ? "DROP ZONE" : `LOCKED ${collected}/${total}`, centerX, z.y + z.h - 12);
     ctx.restore();
   }
 
@@ -1585,37 +1777,86 @@
     ctx.restore();
   }
 
-  function drawManifests() {
-    for (const m of state.manifests) {
-      if (m.collected) continue;
-      const bob = Math.sin(state.time * 4 + (m.x * 0.01)) * 2.5;
-      ctx.save();
-      ctx.translate(m.x, m.y + bob);
+  function drawFragilePackages() {
+    const p = state.player;
+    for (const pkg of state.packages) {
+      if (pkg.collected) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.2 + pkg.x * 0.015);
+      const bob = Math.sin(state.time * 3.8 + pkg.x * 0.01) * 2.2;
+      const dist = p ? Math.hypot(p.x - pkg.x, p.y - pkg.y) : Infinity;
+      const inInteractRange = state.phase === "playing" && dist <= PACKAGE_INTERACT_RADIUS;
 
-      // Glow aura
-      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
-      glow.addColorStop(0, "rgba(192, 132, 252, 0.45)");
-      glow.addColorStop(1, "rgba(192, 132, 252, 0)");
+      ctx.save();
+      ctx.translate(pkg.x, pkg.y + bob);
+
+      // Floor halo & fragile beacon ring
+      const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 30);
+      glow.addColorStop(0, `rgba(245, 158, 11, ${0.42 + pulse * 0.16})`);
+      glow.addColorStop(1, "rgba(245, 158, 11, 0)");
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(0, 0, 24, 0, Math.PI * 2);
+      ctx.arc(0, 0, 30, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rotating diamond frame
-      ctx.save();
-      ctx.rotate(Math.PI / 4 + state.time * 0.9);
-      ctx.fillStyle = "#581c87";
-      ctx.strokeStyle = "#d8b4fe";
-      ctx.lineWidth = 2;
-      ctx.fillRect(-9, -9, 18, 18);
-      ctx.strokeRect(-9, -9, 18, 18);
-      ctx.restore();
-
-      // Inner core dot
-      ctx.fillStyle = "#f5d0fe";
+      ctx.strokeStyle = inInteractRange
+        ? "rgba(253, 224, 71, 0.9)"
+        : `rgba(251, 191, 36, ${0.35 + pulse * 0.35})`;
+      ctx.lineWidth = inInteractRange ? 2.2 : 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, 19 + pulse * 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Contact shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.38)";
+      ctx.fillRect(-10, -7 + 5 - bob * 0.5, 24, 20);
+
+      // Fragile cardboard parcel body
+      ctx.fillStyle = "#b45309";
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(-12, -10, 24, 20);
+      ctx.strokeRect(-12, -10, 24, 20);
+
+      // Top flap highlight
+      ctx.fillStyle = "#d97706";
+      ctx.fillRect(-11, -9, 22, 16);
+
+      // Red "FRAGILE" hazard tape band across center
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-12, -2.5, 24, 5);
+      ctx.fillStyle = "#fef2f2";
+      for (let sx = -9; sx <= 9; sx += 6) {
+        ctx.fillRect(sx - 1.5, -1, 3, 2);
+      }
+
+      // Vertical packing strap
+      ctx.fillStyle = "rgba(254, 243, 199, 0.55)";
+      ctx.fillRect(-1.5, -10, 3, 20);
+
+      // Corner fragile up-care ticks
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(-9, -7.5, 2, 3.5);
+      ctx.fillRect(7, -7.5, 2, 3.5);
+
+      // Package label pill beneath box
+      ctx.font = "800 9px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(-19, 13 - bob, 38, 12);
+      ctx.fillStyle = "#fde68a";
+      ctx.fillText(pkg.label, 0, 22 - bob);
+
+      // Interactive pickup cue when player approaches
+      if (inInteractRange) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.strokeStyle = "#fde68a";
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-34, -32 - bob * 0.6, 68, 16);
+        ctx.strokeRect(-34, -32 - bob * 0.6, 68, 16);
+        ctx.font = "800 9px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = "#fef08a";
+        ctx.fillText("[E] COLLECT", 0, -21 - bob * 0.6);
+      }
 
       ctx.restore();
     }
@@ -1845,25 +2086,40 @@
     ctx.stroke();
     ctx.restore();
 
-    // Courier parcel satchel tucked on back (gentle bounce as courier walks)
+    // Courier parcel satchel tucked on back (shows fragile cargo count & condition)
     if (!p.delivered) {
+      const carried = getCollectedPackages();
+      const carriedCount = carried.length;
+      const cond = getPackageConditionState();
       ctx.save();
       ctx.translate(-8 - bob * 0.4, walkSin * 0.8 * blend);
       ctx.rotate(-walkSin * 0.07 * blend);
-      ctx.fillStyle = "#d97706";
-      ctx.strokeStyle = "#fde68a";
-      ctx.lineWidth = 1.4;
-      ctx.fillRect(-5, -7, 10, 14);
-      ctx.strokeRect(-5, -7, 10, 14);
-      // Cross strap tape
-      ctx.fillStyle = "rgba(120, 53, 15, 0.55)";
-      ctx.fillRect(-1.5, -7, 3, 14);
-      // Blinking courier tag LED
-      if (Math.sin(state.time * 7) > -0.2) {
-        ctx.fillStyle = "#34d399";
-        ctx.beginPath();
-        ctx.arc(0, 0, 2, 0, Math.PI * 2);
-        ctx.fill();
+
+      if (carriedCount === 0) {
+        // Empty dark courier frame pack
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-4.5, -6.5, 9, 13);
+        ctx.strokeRect(-4.5, -6.5, 9, 13);
+      } else {
+        // Loaded fragile parcel pack
+        ctx.fillStyle = cond === "cracked" ? "#b91c1c" : cond === "bruised" ? "#c2410c" : "#d97706";
+        ctx.strokeStyle = cond === "cracked" ? "#fca5a5" : "#fde68a";
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(-5.5 - carriedCount * 0.8, -7.5, 10 + carriedCount * 0.8, 15);
+        ctx.strokeRect(-5.5 - carriedCount * 0.8, -7.5, 10 + carriedCount * 0.8, 15);
+        // Fragile red tape stripe
+        ctx.fillStyle = "rgba(239, 68, 68, 0.85)";
+        ctx.fillRect(-5.5 - carriedCount * 0.8, -1.6, 10 + carriedCount * 0.8, 3.2);
+        // Individual carried slot indicator dots
+        for (let i = 0; i < carriedCount; i++) {
+          const pkg = carried[i];
+          ctx.fillStyle = pkg.hits >= 2 ? "#fca5a5" : pkg.hits === 1 ? "#fdba74" : "#6ee7b7";
+          ctx.beginPath();
+          ctx.arc(-1, -4.5 + i * 4.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }

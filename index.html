@@ -29,11 +29,16 @@
           </div>
         </div>
 
-        <div class="stat-item">
-          <span class="stat-label">CARGO</span>
+        <div class="stat-item cargo-hud">
+          <span class="stat-label">PACKAGES</span>
           <span class="stat-value" id="cargo-status">
-            <span class="cargo-primary">PRIMARY</span>
-            <span class="cargo-bonus" id="bonus-count">+0/2</span>
+            <span class="pkg-pips" id="pkg-pips" aria-hidden="true">
+              <span class="pkg-pip" data-state="empty"></span>
+              <span class="pkg-pip" data-state="empty"></span>
+              <span class="pkg-pip" data-state="empty"></span>
+            </span>
+            <span class="pkg-count mono" id="pkg-count">0/3</span>
+            <span class="cargo-status-badge" id="pkg-status-badge" data-state="seeking">SEEKING</span>
           </span>
         </div>
 
@@ -65,7 +70,7 @@
             <h1 class="card-title">STEALTH COURIER</h1>
             <p class="card-subtitle">
               Slip past patrolling guards and sweeping security cameras across the warehouse floor.
-              Deliver the sealed package to the <strong>Drop Zone</strong> on the east bay.
+              Collect all <strong>3 Fragile Packages</strong> and deliver them to the <strong>Drop Zone</strong>.
             </p>
             <div class="card-legend">
               <div class="legend-item">
@@ -77,8 +82,8 @@
                 <span>Cover &amp; Walls</span>
               </div>
               <div class="legend-item">
-                <span class="legend-swatch swatch-bonus"></span>
-                <span>Bonus Manifest</span>
+                <span class="legend-swatch swatch-fragile"></span>
+                <span>Fragile Package (3)</span>
               </div>
               <div class="legend-item">
                 <span class="legend-swatch swatch-drop"></span>
@@ -88,6 +93,7 @@
             <button id="start-btn" class="primary-btn" type="button">PLAY</button>
             <div class="card-hint">
               <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
+              <span><kbd>E</kbd> Collect</span>
               <span><kbd>Shift</kbd> Sneak</span>
               <span><kbd>Space</kbd> Dash</span>
             </div>
@@ -98,19 +104,19 @@
         <div class="overlay hidden" id="win-overlay">
           <div class="overlay-card victory">
             <div class="card-kicker">DELIVERY CONFIRMED</div>
-            <h2 class="card-title">PACKAGE SECURED</h2>
+            <h2 class="card-title">PACKAGES DELIVERED</h2>
             <div class="result-grid">
               <div class="result-box">
                 <span class="result-label">TIME</span>
                 <span class="result-value mono" id="win-time">00:00</span>
               </div>
               <div class="result-box">
-                <span class="result-label">MANIFESTS</span>
-                <span class="result-value mono" id="win-bonus">0 / 2</span>
+                <span class="result-label">FRAGILE</span>
+                <span class="result-value mono" id="win-packages">3 / 3</span>
               </div>
               <div class="result-box">
-                <span class="result-label">ALERTS</span>
-                <span class="result-value mono" id="win-alerts">0</span>
+                <span class="result-label">CONDITION</span>
+                <span class="result-value" id="win-condition">INTACT</span>
               </div>
               <div class="result-box grade-box">
                 <span class="result-label">RATING</span>
@@ -141,10 +147,11 @@
     <!-- Bottom Control & Objective Strip -->
     <footer class="control-bar" aria-label="Controls and objective">
       <div class="objective-text" id="objective-text">
-        OBJECTIVE: Carry the parcel to the glowing <strong>DROP ZONE</strong> (East Bay).
+        OBJECTIVE: Collect all <strong>3 Fragile Packages</strong> (touch or press <kbd>E</kbd>), then reach the <strong>DROP ZONE</strong>.
       </div>
       <div class="controls-group">
         <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>E</kbd> Collect</span>
         <span><kbd>SHIFT</kbd> Sneak</span>
         <span><kbd>SPACE</kbd> Dash</span>
         <span><kbd>R</kbd> Reset</span>
