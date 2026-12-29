@@ -425,19 +425,51 @@
       ],
       guards: [
         {
-          name: "Security Guard",
+          name: "Freight Guard",
           waypoints: [
             { x: 458, y: 360 },
             { x: 686, y: 360 },
             { x: 686, y: 212 },
             { x: 458, y: 212 },
           ],
-          patrolSpeed: GUARD_PATROL_SPEED,
-          investigateSpeed: GUARD_INVESTIGATE_SPEED,
-          chaseSpeed: GUARD_CHASE_SPEED,
-          pauseDuration: 1.1,
-          fov: 0.94,
-          range: 215,
+          patrolSpeed: 54,
+          investigateSpeed: 76,
+          chaseSpeed: 108,
+          pauseDuration: 1.15,
+          fov: 1.0,
+          range: 210,
+          detectRate: 1.05,
+          awarenessRange: 140,
+        },
+        {
+          name: "South Watch",
+          waypoints: [
+            { x: 468, y: 616 },
+            { x: 794, y: 616 },
+          ],
+          patrolSpeed: 68,
+          investigateSpeed: 92,
+          chaseSpeed: 124,
+          pauseDuration: 0.95,
+          fov: 0.82,
+          range: 245,
+          detectRate: 1.25,
+          awarenessRange: 155,
+        },
+        {
+          name: "East Sentry",
+          waypoints: [
+            { x: 1056, y: 198 },
+            { x: 1056, y: 522 },
+          ],
+          patrolSpeed: 76,
+          investigateSpeed: 100,
+          chaseSpeed: 132,
+          pauseDuration: 0.85,
+          fov: 0.96,
+          range: 185,
+          detectRate: 1.4,
+          awarenessRange: 150,
         },
       ],
       cameras: [],
@@ -460,12 +492,14 @@
             { x: 950, y: 318 },
             { x: 492, y: 318 },
           ],
-          patrolSpeed: 64,
-          investigateSpeed: 88,
-          chaseSpeed: 122,
-          pauseDuration: 0.9,
-          fov: 0.96,
-          range: 225,
+          patrolSpeed: 62,
+          investigateSpeed: 86,
+          chaseSpeed: 118,
+          pauseDuration: 0.95,
+          fov: 0.98,
+          range: 215,
+          detectRate: 1.1,
+          awarenessRange: 145,
         },
         {
           name: "South Guard",
@@ -475,12 +509,14 @@
             { x: 950, y: 762 },
             { x: 492, y: 762 },
           ],
-          patrolSpeed: 64,
-          investigateSpeed: 88,
-          chaseSpeed: 122,
-          pauseDuration: 0.9,
-          fov: 0.96,
-          range: 225,
+          patrolSpeed: 72,
+          investigateSpeed: 96,
+          chaseSpeed: 128,
+          pauseDuration: 0.85,
+          fov: 0.86,
+          range: 245,
+          detectRate: 1.25,
+          awarenessRange: 155,
         },
         {
           name: "Vault Guard",
@@ -488,12 +524,14 @@
             { x: 1396, y: 204 },
             { x: 1396, y: 876 },
           ],
-          patrolSpeed: 68,
-          investigateSpeed: 92,
-          chaseSpeed: 128,
-          pauseDuration: 0.85,
-          fov: 1.0,
-          range: 235,
+          patrolSpeed: 80,
+          investigateSpeed: 104,
+          chaseSpeed: 136,
+          pauseDuration: 0.8,
+          fov: 1.02,
+          range: 195,
+          detectRate: 1.45,
+          awarenessRange: 165,
         },
       ],
       cameras: [],
@@ -1069,6 +1107,8 @@
         pauseDuration: cfg.pauseDuration,
         fov: cfg.fov,
         range: cfg.range,
+        detectRate: cfg.detectRate ?? 1.15,
+        awarenessRange: cfg.awarenessRange ?? 145,
         mode: "patrol", // 'patrol' | 'investigate' | 'alert'
         suspicion: 0,
         investigatePos: null,
@@ -2065,7 +2105,7 @@
         const proximityBoost = 1 + clamp(1 - dist / g.range, 0, 1) * 1.1;
         const shadowMult = p.inShadow ? (p.sneaking ? 0.42 : 0.68) : 1;
         const prevSusp = g.suspicion;
-        g.suspicion = Math.min(1, g.suspicion + dt * 1.15 * proximityBoost * shadowMult);
+        g.suspicion = Math.min(1, g.suspicion + dt * g.detectRate * proximityBoost * shadowMult);
         g.investigatePos = { x: p.x, y: p.y };
         g.investigateTimer = 3.5;
 
@@ -2078,7 +2118,7 @@
           damagePlayer(
             GUARD_ALERT_STING,
             `DETECTED! -${GUARD_ALERT_STING} HP`,
-            "You were detected by the security guard and ran out of health."
+            `${g.name} detected you and drained your health.`
           );
           p.damageTickTimer = 0.42;
           if (state.phase !== "playing") return;
@@ -2091,7 +2131,7 @@
           damagePlayer(
             GUARD_VISION_DPS * dt,
             null,
-            "The security guard kept you in sight until your health hit zero."
+            `${g.name} kept you in sight until your health hit zero.`
           );
           if (state.phase !== "playing") return;
           if (p.damageTickTimer <= 0) {
@@ -2101,6 +2141,27 @@
           }
         }
       } else {
+        // Respond to suspicious player movements (brisk running/dashing nearby without sneaking)
+        if (
+          canDetect &&
+          !p.isHidden &&
+          !p.sneaking &&
+          (p.actualSpeed > 135 || p.dashTimer > 0) &&
+          g.mode !== "alert"
+        ) {
+          const moveDist = Math.hypot(p.x - g.x, p.y - g.y);
+          if (moveDist <= g.awarenessRange) {
+            if (g.mode === "patrol") {
+              sfx.suspicious();
+              addFloatingText(g.x, g.y - 36, "SUSPICIOUS?", "#fde68a");
+            }
+            g.mode = "investigate";
+            g.investigatePos = { x: p.x, y: p.y };
+            g.investigateTimer = Math.max(g.investigateTimer, 2.4);
+            g.suspicion = Math.max(g.suspicion, 0.36);
+          }
+        }
+
         const coolRate = p.isHidden ? 0.58 : g.mode === "alert" ? 0.24 : 0.34;
         g.suspicion = Math.max(0, g.suspicion - dt * coolRate);
         if (g.mode === "alert" && g.investigateTimer <= 0 && g.suspicion < 0.45) {
