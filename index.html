@@ -58,6 +58,11 @@
         </div>
 
         <div class="stat-item">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value mono" id="score-display">0</span>
+        </div>
+
+        <div class="stat-item">
           <span class="stat-label">TIME</span>
           <span class="stat-value mono timer-val" id="timer-display" data-state="normal">01:50</span>
         </div>
@@ -142,6 +147,10 @@
                 <span class="result-label">CONDITION</span>
                 <span class="result-value" id="win-condition">INTACT</span>
               </div>
+              <div class="result-box">
+                <span class="result-label">SCORE</span>
+                <span class="result-value mono" id="win-score">0</span>
+              </div>
               <div class="result-box grade-box">
                 <span class="result-label">RATING</span>
                 <span class="result-value grade" id="win-grade">S</span>
@@ -154,15 +163,35 @@
           </div>
         </div>
 
-        <!-- Caught Overlay -->
+        <!-- Game Over Overlay -->
         <div class="overlay hidden" id="caught-overlay">
           <div class="overlay-card danger">
-            <div class="card-kicker">SECURITY BREACH</div>
-            <h2 class="card-title">INTERCEPTED</h2>
+            <div class="card-kicker">MISSION FAILED</div>
+            <h2 class="card-title">GAME OVER</h2>
             <p class="card-subtitle" id="caught-reason">
               You were spotted on the warehouse floor before reaching the delivery bay.
             </p>
-            <button id="retry-btn" class="primary-btn danger-btn" type="button">RETRY</button>
+            <div class="result-grid">
+              <div class="result-box">
+                <span class="result-label">LEVEL</span>
+                <span class="result-value mono" id="go-level">1</span>
+              </div>
+              <div class="result-box">
+                <span class="result-label">DELIVERED</span>
+                <span class="result-value mono" id="go-delivered">0 / 6</span>
+              </div>
+              <div class="result-box">
+                <span class="result-label">SCORE</span>
+                <span class="result-value mono" id="go-score">0</span>
+              </div>
+              <div class="result-box">
+                <span class="result-label">BEST</span>
+                <span class="result-value mono" id="go-best">0</span>
+              </div>
+            </div>
+            <div class="overlay-btn-row">
+              <button id="retry-btn" class="primary-btn danger-btn" type="button">RETRY</button>
+            </div>
             <div class="card-hint">
               <span>Press <kbd>R</kbd> or <kbd>Enter</kbd> to restart instantly</span>
             </div>

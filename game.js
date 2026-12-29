@@ -60,6 +60,7 @@
   const pkgHpValueEl = document.getElementById("pkg-hp-value");
   const pkgStatusBadge = document.getElementById("pkg-status-badge");
   const timerDisplay = document.getElementById("timer-display");
+  const scoreDisplay = document.getElementById("score-display");
   const objectiveText = document.getElementById("objective-text");
 
   const winKickerEl = document.getElementById("win-kicker");
@@ -68,8 +69,13 @@
   const winTimeEl = document.getElementById("win-time");
   const winPackagesEl = document.getElementById("win-packages");
   const winConditionEl = document.getElementById("win-condition");
+  const winScoreEl = document.getElementById("win-score");
   const winGradeEl = document.getElementById("win-grade");
   const caughtReasonEl = document.getElementById("caught-reason");
+  const goLevelEl = document.getElementById("go-level");
+  const goDeliveredEl = document.getElementById("go-delivered");
+  const goScoreEl = document.getElementById("go-score");
+  const goBestEl = document.getElementById("go-best");
 
   // ========================================================================
   // Warehouse Level Layout (single-screen, multi-route stealth floorplan)
@@ -868,6 +874,21 @@
 
   const UNLOCK_STORAGE_KEY = "stealth_courier_lvl2_unlocked";
   const UNLOCK_LVL3_KEY = "stealth_courier_lvl3_unlocked";
+  const BEST_SCORE_KEY = "stealth_courier_best_score";
+  function loadBestScore() {
+    try {
+      return parseInt(window.localStorage.getItem(BEST_SCORE_KEY) || "0", 10) || 0;
+    } catch {
+      return 0;
+    }
+  }
+  function saveBestScore(s) {
+    try {
+      window.localStorage.setItem(BEST_SCORE_KEY, String(s));
+    } catch {
+      // Ignore
+    }
+  }
   function loadLevel2Unlock() {
     try {
       return window.localStorage.getItem(UNLOCK_STORAGE_KEY) === "1";
@@ -1350,6 +1371,8 @@
     time: 0,
     elapsed: 0,
     timeRemaining: 110,
+    score: 0,
+    bestScore: loadBestScore(),
     finalSequenceActive: false,
     globalDetect: 0,
     alertCount: 0,
@@ -1620,6 +1643,7 @@
       return;
     }
     pkg.collected = true;
+    state.score += 150;
     sfx.pickup();
 
     const collectedCount = getCollectedPackages().length;
@@ -1823,6 +1847,7 @@
   function resetEntities() {
     rebuildLevelGeometry();
     state.elapsed = 0;
+    state.score = 0;
     state.timeRemaining = getCurrentLevel().timeLimit || 120;
     state.finalSequenceActive = false;
     state.globalDetect = 0;
@@ -1865,7 +1890,15 @@
     state.phase = "caught";
     state.shake = 10;
     sfx.caught();
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      saveBestScore(state.bestScore);
+    }
     caughtReasonEl.textContent = reason;
+    goLevelEl.textContent = String(state.levelIndex + 1);
+    goDeliveredEl.textContent = `${getDeliveredPackages().length} / ${state.packages.length}`;
+    goScoreEl.textContent = String(state.score);
+    goBestEl.textContent = String(state.bestScore);
     caughtOverlay.classList.remove("hidden");
     updateHUD();
   }
@@ -1945,11 +1978,20 @@
       winRestartBtn.textContent = "PLAY AGAIN";
     }
 
+    const timeBonus = Math.round(state.timeRemaining * 10);
+    const stealthBonus = state.alertCount === 0 ? 500 : 0;
+    state.score += timeBonus + stealthBonus;
+    if (state.score > state.bestScore) {
+      state.bestScore = state.score;
+      saveBestScore(state.bestScore);
+    }
+
     winTimeEl.textContent = formatTime(state.elapsed);
     winPackagesEl.textContent = `${deliveredCount} / ${totalPkg}`;
     winConditionEl.textContent = condLabel;
     winConditionEl.style.color =
       hpPct < 25 ? "#fca5a5" : hpPct < 50 ? "#fdba74" : hpPct < 80 ? "#fcd34d" : "#6ee7b7";
+    winScoreEl.textContent = String(state.score);
     winGradeEl.textContent = grade;
 
     winOverlay.classList.remove("hidden");
@@ -2445,6 +2487,7 @@
 
     if (b.health <= 0) {
       b.defeated = true;
+      state.score += 1000;
       sfx.delivered();
       addFloatingText(b.x, b.y - 42, "COMMANDER DEFEATED!", "#6ee7b7");
       for (let i = 0; i < 28; i++) {
@@ -2870,6 +2913,7 @@
           continue;
         }
         matchingPkg.delivered = true;
+        state.score += 250;
         sfx.pickup();
         state.deliveryAnims.push({
           x: bay.x + bay.w / 2,
@@ -3243,6 +3287,7 @@
   }
 
   function updateHUD() {
+    scoreDisplay.textContent = String(state.score);
     timerDisplay.textContent = formatTime(state.timeRemaining);
     timerDisplay.dataset.state =
       state.timeRemaining <= 15 ? "critical" : state.timeRemaining <= 30 ? "warn" : "normal";
