@@ -211,7 +211,18 @@
     obstacles: OBSTACLES,
     drums: DRUMS,
     movingPlatforms: [],
-    securityDoors: [],
+    movingObstacles: [
+      { id: "mo1", w: 46, h: 36, startX: 310, startY: 256, endX: 420, endY: 256, speed: 64, pauseDur: 0.6, label: "LOADER-1" },
+    ],
+    lockedDoors: [
+      { id: "ld1", x: 860, y: 160, w: 24, h: 96, switchId: "sw1", label: "DOOR-A" },
+    ],
+    switches: [
+      { id: "sw1", x: 306, y: 174, r: 16, targetDoorId: "ld1", label: "SW-1", desc: "Opens North Bypass" },
+    ],
+    securityDoors: [
+      { id: "sd1", x: 864, y: 464, w: 16, h: 96, openDur: 3.2, warnDur: 1.1, closedDur: 2.2, phase: 0.5 },
+    ],
   };
 
   // Level 2: Larger 1920x1080 Warehouse with corridors, storage rooms, restricted areas,
@@ -370,6 +381,18 @@
         pauseDur: 0.7,
         label: "PLAT-02",
       },
+    ],
+    movingObstacles: [
+      { id: "mo1", w: 50, h: 38, startX: 500, startY: 430, endX: 620, endY: 430, speed: 72, pauseDur: 0.5, label: "DRONE-1" },
+      { id: "mo2", w: 50, h: 38, startX: 1410, startY: 610, endX: 1560, endY: 610, speed: 76, pauseDur: 0.5, label: "DRONE-2" },
+    ],
+    lockedDoors: [
+      { id: "ld1", x: 1270, y: 280, w: 24, h: 100, switchId: "sw1", label: "VAULT-N" },
+      { id: "ld2", x: 1270, y: 700, w: 24, h: 100, switchId: "sw2", label: "VAULT-S" },
+    ],
+    switches: [
+      { id: "sw1", x: 320, y: 120, r: 16, targetDoorId: "ld1", label: "SW-1", desc: "Unlocks North Vault" },
+      { id: "sw2", x: 320, y: 960, r: 16, targetDoorId: "ld2", label: "SW-2", desc: "Unlocks South Vault" },
     ],
     securityDoors: [
       { id: "sd1", x: 1274, y: 160, w: 16, h: 120, openDur: 3.4, warnDur: 1.1, closedDur: 2.4, phase: 0.0 },
@@ -952,7 +975,9 @@
       triggerDash();
     }
     if (code === "KeyE" && state.phase === "playing") {
-      tryInteractPackage();
+      if (!tryInteractSwitch()) {
+        tryInteractPackage();
+      }
     }
     keys.add(code);
   });
@@ -1029,6 +1054,9 @@
     cameras: [],
     packages: [],
     movingPlatforms: [],
+    movingObstacles: [],
+    lockedDoors: [],
+    switches: [],
     securityDoors: [],
     layout: LVL1_LAYOUT,
     worldW: 1280,
@@ -1364,6 +1392,26 @@
       pauseTimer: 0,
     }));
 
+    state.movingObstacles = (L.movingObstacles || []).map((mo) => ({
+      ...mo,
+      x: mo.startX,
+      y: mo.startY,
+      t: 0,
+      dir: 1,
+      pauseTimer: 0,
+      kind: "movingObstacle",
+    }));
+
+    state.lockedDoors = (L.lockedDoors || []).map((ld) => ({
+      ...ld,
+      isOpen: false,
+    }));
+
+    state.switches = (L.switches || []).map((sw) => ({
+      ...sw,
+      activated: false,
+    }));
+
     state.securityDoors = (L.securityDoors || []).map((sd) => ({
       ...sd,
       isOpen: true,
@@ -1377,7 +1425,8 @@
   function rebuildOccluders() {
     const segs = [];
     const closedDoors = state.securityDoors.filter((d) => !d.isOpen);
-    const rects = closedDoors.length > 0 ? [...state.solidRects, ...closedDoors] : state.solidRects;
+    const closedLocked = state.lockedDoors.filter((d) => !d.isOpen);
+    const rects = [...state.solidRects, ...closedDoors, ...closedLocked];
     for (const r of rects) {
       segs.push(
         { x1: r.x, y1: r.y, x2: r.x + r.w, y2: r.y },
@@ -1610,9 +1659,10 @@
   }
 
   function resolveCircleCollisions(entity, radius) {
-    // Resolve against walls, solid obstacles, closed security doors & drums
+    // Resolve against walls, solid obstacles, closed security/locked doors, moving obstacles & drums
     const closedDoors = state.securityDoors.filter((d) => !d.isOpen);
-    const rects = closedDoors.length > 0 ? [...state.solidRects, ...closedDoors] : state.solidRects;
+    const closedLocked = state.lockedDoors.filter((d) => !d.isOpen);
+    const rects = [...state.solidRects, ...closedDoors, ...closedLocked, ...state.movingObstacles];
     for (let pass = 0; pass < 4; pass++) {
       for (const rect of rects) {
         const cx = clamp(entity.x, rect.x, rect.x + rect.w);
