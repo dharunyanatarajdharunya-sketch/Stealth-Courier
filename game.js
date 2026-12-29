@@ -472,7 +472,28 @@
           awarenessRange: 150,
         },
       ],
-      cameras: [],
+      cameras: [
+        {
+          x: 268,
+          y: 360,
+          baseAngle: 0,
+          sweepAmp: 0.64,
+          sweepSpeed: 0.72,
+          phase: 0,
+          fov: 0.66,
+          range: 235,
+        },
+        {
+          x: 1248,
+          y: 188,
+          baseAngle: Math.PI - 0.34,
+          sweepAmp: 0.48,
+          sweepSpeed: 0.64,
+          phase: 1.4,
+          fov: 0.62,
+          range: 245,
+        },
+      ],
     },
     {
       id: 2,
@@ -534,7 +555,38 @@
           awarenessRange: 165,
         },
       ],
-      cameras: [],
+      cameras: [
+        {
+          x: 244,
+          y: 540,
+          baseAngle: 0,
+          sweepAmp: 0.62,
+          sweepSpeed: 0.72,
+          phase: 0,
+          fov: 0.66,
+          range: 245,
+        },
+        {
+          x: 1266,
+          y: 390,
+          baseAngle: Math.PI,
+          sweepAmp: 0.56,
+          sweepSpeed: 0.68,
+          phase: 1.6,
+          fov: 0.64,
+          range: 255,
+        },
+        {
+          x: 1888,
+          y: 360,
+          baseAngle: Math.PI - 0.25,
+          sweepAmp: 0.52,
+          sweepSpeed: 0.62,
+          phase: 2.8,
+          fov: 0.62,
+          range: 250,
+        },
+      ],
     },
   ];
 
@@ -2422,9 +2474,9 @@
       ctx.restore();
     }
 
-    // 4. Raycasted Vision Cones (drawn on floor underneath tall geometry)
+    // 4. Raycasted Vision Cones (cameras use red detection zones)
     for (const cam of state.cameras) {
-      const coneState = cam.suspicion >= 0.7 ? "alert" : cam.suspicion >= 0.2 ? "caution" : "patrol";
+      const coneState = cam.suspicion >= 0.2 ? "alert" : "camera";
       drawVisionCone(cam.x, cam.y, cam.angle, cam.fov, cam.range, coneState, 32);
     }
     for (const g of state.guards) {
@@ -2611,6 +2663,11 @@
       grad.addColorStop(0.75, "rgba(239, 68, 68, 0.16)");
       grad.addColorStop(1, "rgba(239, 68, 68, 0.02)");
       ctx.strokeStyle = "rgba(248, 113, 113, 0.45)";
+    } else if (coneState === "camera") {
+      grad.addColorStop(0, "rgba(239, 68, 68, 0.26)");
+      grad.addColorStop(0.75, "rgba(239, 68, 68, 0.11)");
+      grad.addColorStop(1, "rgba(239, 68, 68, 0.02)");
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.34)";
     } else if (coneState === "caution") {
       grad.addColorStop(0, "rgba(245, 158, 11, 0.36)");
       grad.addColorStop(0.75, "rgba(245, 158, 11, 0.14)");
@@ -3341,6 +3398,18 @@
 
   function drawCameras() {
     for (const cam of state.cameras) {
+      // Expanding red warning ring around camera when it detects movement
+      if (cam.suspicion >= 0.15) {
+        const pulse = (state.time * 2.5) % 1;
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - pulse) * 0.78})`;
+        ctx.lineWidth = cam.suspicion >= 0.6 ? 2.8 : 2;
+        ctx.beginPath();
+        ctx.arc(cam.x, cam.y, 12 + pulse * 24, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(cam.x, cam.y);
       ctx.rotate(cam.angle);
@@ -3372,6 +3441,42 @@
       ctx.fill();
 
       ctx.restore();
+
+      // Overhead camera warning indicator (? / ! + callout)
+      if (cam.suspicion > 0.08) {
+        const isAlert = cam.suspicion >= 0.65;
+        const col = isAlert ? "#ef4444" : "#f87171";
+        const badgeY = cam.y - 22;
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.beginPath();
+        ctx.arc(cam.x, badgeY, 9.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(cam.x, badgeY, 9.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cam.suspicion);
+        ctx.stroke();
+
+        ctx.font = "900 11px system-ui, sans-serif";
+        ctx.fillStyle = col;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(isAlert ? "!" : "?", cam.x, badgeY + 0.5);
+
+        const text = isAlert ? "CAM ALERT!" : "TRACKING";
+        const pillW = isAlert ? 68 : 58;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(cam.x - pillW / 2, badgeY - 25, pillW, 13);
+        ctx.strokeRect(cam.x - pillW / 2, badgeY - 25, pillW, 13);
+        ctx.font = "800 8px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = "#fecaca";
+        ctx.fillText(text, cam.x, badgeY - 18);
+        ctx.restore();
+      }
     }
   }
 
