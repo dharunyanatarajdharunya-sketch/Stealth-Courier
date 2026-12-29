@@ -411,6 +411,15 @@ body {
   border-color: rgba(16, 185, 129, 0.5);
 }
 
+.timer-val[data-state="warn"] {
+  color: #fcd34d;
+}
+
+.timer-val[data-state="critical"] {
+  color: #fca5a5;
+  animation: pulse-alert 0.55s ease-in-out infinite alternate;
+}
+
 .hud-actions {
   display: flex;
   align-items: center;

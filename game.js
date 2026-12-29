@@ -46,6 +46,7 @@
   const muteBtn = document.getElementById("mute-btn");
   const lvl1Btn = document.getElementById("lvl1-btn");
   const lvl2Btn = document.getElementById("lvl2-btn");
+  const lvl3Btn = document.getElementById("lvl3-btn");
   const sectorBadge = document.getElementById("sector-badge");
 
   const alertPill = document.getElementById("alert-pill");
@@ -409,6 +410,7 @@
     {
       id: 1,
       sectorLabel: "LVL 1 • DEPOT-04",
+      timeLimit: 110,
       layout: LVL1_LAYOUT,
       packages: [
         { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 574, y: 102, label: "PKG-1", zone: "North Wing" },
@@ -491,6 +493,7 @@
     {
       id: 2,
       sectorLabel: "LVL 2 • DEPOT-09",
+      timeLimit: 145,
       layout: LVL2_LAYOUT,
       packages: [
         { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 710, y: 260, label: "PKG-1", zone: "Storage Room A" },
@@ -582,9 +585,79 @@
         },
       ],
     },
+    {
+      id: 3,
+      sectorLabel: "LVL 3 • DEPOT-12",
+      timeLimit: 165,
+      layout: LVL2_LAYOUT,
+      packages: [
+        { id: "p1", order: 1, bayId: "d1", bayShort: "A", bayColor: "#38bdf8", x: 960, y: 120, label: "PKG-1", zone: "North Corridor" },
+        { id: "p2", order: 2, bayId: "d2", bayShort: "B", bayColor: "#10b981", x: 1056, y: 540, label: "PKG-2", zone: "Conveyor Hall" },
+        { id: "p3", order: 3, bayId: "d3", bayShort: "C", bayColor: "#a855f7", x: 960, y: 960, label: "PKG-3", zone: "South Corridor" },
+        { id: "p4", order: 4, bayId: "d4", bayShort: "D", bayColor: "#f59e0b", x: 1580, y: 540, label: "PKG-4", zone: "Restricted Vault" },
+      ],
+      guards: [
+        {
+          name: "Alpha Guard",
+          waypoints: [
+            { x: 492, y: 112 },
+            { x: 950, y: 112 },
+            { x: 950, y: 318 },
+            { x: 492, y: 318 },
+          ],
+          patrolSpeed: 74,
+          investigateSpeed: 98,
+          chaseSpeed: 134,
+          pauseDuration: 0.7,
+          fov: 1.02,
+          range: 235,
+          detectRate: 1.25,
+          awarenessRange: 160,
+        },
+        {
+          name: "Beta Guard",
+          waypoints: [
+            { x: 492, y: 968 },
+            { x: 950, y: 968 },
+            { x: 950, y: 762 },
+            { x: 492, y: 762 },
+          ],
+          patrolSpeed: 82,
+          investigateSpeed: 106,
+          chaseSpeed: 142,
+          pauseDuration: 0.65,
+          fov: 0.92,
+          range: 255,
+          detectRate: 1.35,
+          awarenessRange: 165,
+        },
+        {
+          name: "Omega Sentry",
+          waypoints: [
+            { x: 1396, y: 180 },
+            { x: 1396, y: 900 },
+          ],
+          patrolSpeed: 90,
+          investigateSpeed: 116,
+          chaseSpeed: 150,
+          pauseDuration: 0.6,
+          fov: 1.06,
+          range: 225,
+          detectRate: 1.55,
+          awarenessRange: 175,
+        },
+      ],
+      cameras: [
+        { x: 244, y: 540, baseAngle: 0, sweepAmp: 0.68, sweepSpeed: 0.85, phase: 0, fov: 0.7, range: 255 },
+        { x: 1266, y: 390, baseAngle: Math.PI, sweepAmp: 0.62, sweepSpeed: 0.82, phase: 1.2, fov: 0.68, range: 265 },
+        { x: 1888, y: 360, baseAngle: Math.PI - 0.25, sweepAmp: 0.58, sweepSpeed: 0.78, phase: 2.4, fov: 0.66, range: 260 },
+        { x: 1888, y: 720, baseAngle: Math.PI + 0.25, sweepAmp: 0.58, sweepSpeed: 0.78, phase: 0.8, fov: 0.66, range: 260 },
+      ],
+    },
   ];
 
   const UNLOCK_STORAGE_KEY = "stealth_courier_lvl2_unlocked";
+  const UNLOCK_LVL3_KEY = "stealth_courier_lvl3_unlocked";
   function loadLevel2Unlock() {
     try {
       return window.localStorage.getItem(UNLOCK_STORAGE_KEY) === "1";
@@ -595,6 +668,20 @@
   function saveLevel2Unlock() {
     try {
       window.localStorage.setItem(UNLOCK_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }
+  function loadLevel3Unlock() {
+    try {
+      return window.localStorage.getItem(UNLOCK_LVL3_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+  function saveLevel3Unlock() {
+    try {
+      window.localStorage.setItem(UNLOCK_LVL3_KEY, "1");
     } catch {
       // Ignore storage restrictions
     }
@@ -999,7 +1086,7 @@
   });
   nextLevelBtn.addEventListener("click", () => {
     sfx.unlock();
-    selectLevel(1, true);
+    selectLevel(state.levelIndex + 1, true);
   });
   lvl1Btn.addEventListener("click", () => {
     sfx.unlock();
@@ -1008,6 +1095,10 @@
   lvl2Btn.addEventListener("click", () => {
     sfx.unlock();
     if (state.level2Unlocked) selectLevel(1, state.phase !== "title");
+  });
+  lvl3Btn.addEventListener("click", () => {
+    sfx.unlock();
+    if (state.level3Unlocked) selectLevel(2, state.phase !== "title");
   });
   winRestartBtn.addEventListener("click", () => {
     sfx.unlock();
@@ -1039,8 +1130,11 @@
     phase: "title", // 'title' | 'playing' | 'won' | 'caught'
     levelIndex: 0,
     level2Unlocked: loadLevel2Unlock(),
+    level3Unlocked: loadLevel3Unlock(),
     time: 0,
     elapsed: 0,
+    timeRemaining: 110,
+    finalSequenceActive: false,
     globalDetect: 0,
     alertCount: 0,
     alertState: "stealth", // 'stealth' (SAFE) | 'caution' (SUSPICIOUS) | 'alert' (DETECTED)
@@ -1118,6 +1212,7 @@
 
     lvl1Btn.classList.toggle("active", state.levelIndex === 0);
     lvl2Btn.classList.toggle("active", state.levelIndex === 1);
+    lvl3Btn.classList.toggle("active", state.levelIndex === 2);
 
     if (state.level2Unlocked) {
       lvl2Btn.disabled = false;
@@ -1136,10 +1231,23 @@
       startLvl2Btn.classList.add("locked");
       startLvl2Btn.textContent = "LEVEL 2 🔒";
     }
+
+    if (state.level3Unlocked) {
+      lvl3Btn.disabled = false;
+      lvl3Btn.classList.remove("locked");
+      lvl3Btn.textContent = "L3";
+      lvl3Btn.title = "Play Level 3 — DEPOT-12";
+    } else {
+      lvl3Btn.disabled = true;
+      lvl3Btn.classList.add("locked");
+      lvl3Btn.textContent = "L3 🔒";
+      lvl3Btn.title = "Complete Level 2 to unlock Level 3";
+    }
   }
 
   function selectLevel(index, startImmediately = true) {
     if (index === 1 && !state.level2Unlocked) return;
+    if (index === 2 && !state.level3Unlocked) return;
     state.levelIndex = clamp(index, 0, LEVELS.length - 1);
     updateLevelUI();
     if (startImmediately) {
@@ -1441,6 +1549,8 @@
   function resetEntities() {
     rebuildLevelGeometry();
     state.elapsed = 0;
+    state.timeRemaining = getCurrentLevel().timeLimit || 120;
+    state.finalSequenceActive = false;
     state.globalDetect = 0;
     state.alertCount = 0;
     state.alertState = "stealth";
@@ -1492,11 +1602,15 @@
     state.player.delivered = true;
     sfx.delivered();
 
-    // Unlock Level 2 permanently after completing Level 1 safely
+    // Unlock Level 2 after Level 1; unlock Level 3 ONLY after Level 2
     const justUnlockedLvl2 = state.levelIndex === 0 && !state.level2Unlocked;
+    const justUnlockedLvl3 = state.levelIndex === 1 && !state.level3Unlocked;
     if (state.levelIndex === 0) {
       state.level2Unlocked = true;
       saveLevel2Unlock();
+    } else if (state.levelIndex === 1) {
+      state.level3Unlocked = true;
+      saveLevel3Unlock();
     }
     updateLevelUI();
 
@@ -1536,11 +1650,22 @@
       unlockBannerEl.textContent = justUnlockedLvl2
         ? "LEVEL 2 UNLOCKED — DEPOT-09"
         : "LEVEL 2 READY — DEPOT-09";
+      nextLevelBtn.textContent = "PLAY LEVEL 2 →";
       nextLevelBtn.classList.remove("hidden");
       winRestartBtn.textContent = "REPLAY L1";
+    } else if (state.levelIndex === 1) {
+      winKickerEl.textContent = "LEVEL 2 CLEARED • DEPOT-09";
+      winTitleEl.textContent = "ALL PACKAGES DELIVERED";
+      unlockBannerEl.classList.remove("hidden");
+      unlockBannerEl.textContent = justUnlockedLvl3
+        ? "LEVEL 3 UNLOCKED — DEPOT-12"
+        : "LEVEL 3 READY — DEPOT-12";
+      nextLevelBtn.textContent = "PLAY LEVEL 3 →";
+      nextLevelBtn.classList.remove("hidden");
+      winRestartBtn.textContent = "REPLAY L2";
     } else {
-      winKickerEl.textContent = "ALL SECTORS CLEARED";
-      winTitleEl.textContent = "NIGHT SHIFT COMPLETE";
+      winKickerEl.textContent = "ALL 3 LEVELS CLEARED";
+      winTitleEl.textContent = "MASTER COURIER";
       unlockBannerEl.classList.add("hidden");
       nextLevelBtn.classList.add("hidden");
       winRestartBtn.textContent = "PLAY AGAIN";
@@ -1846,6 +1971,12 @@
     }
 
     state.elapsed += dt;
+    state.timeRemaining = Math.max(0, state.timeRemaining - dt);
+    if (state.timeRemaining <= 0) {
+      triggerCaught("Countdown expired! Lockdown sealed the warehouse before all 4 packages were delivered.");
+      return;
+    }
+
     updateMovingPlatforms(dt);
     updateSecurityDoors(dt);
     updatePlayer(dt);
@@ -2165,7 +2296,13 @@
           });
         }
         updateHUD();
-        if (getDeliveredPackages().length >= state.packages.length) {
+        const deliveredNow = getDeliveredPackages().length;
+        if (deliveredNow === state.packages.length - 1 && !state.finalSequenceActive) {
+          state.finalSequenceActive = true;
+          sfx.alert();
+          addFloatingText(p.x, p.y - 36, "FINAL DELIVERY: LOCKDOWN SPEEDUP!", "#fcd34d");
+        }
+        if (deliveredNow >= state.packages.length) {
           triggerWin();
           return;
         }
@@ -2269,9 +2406,10 @@
     const p = state.player;
     const isDetected = state.alertState === "alert" || state.alarmActive;
     const isSuspicious = state.alertState === "caution";
-    const speedMult = isDetected ? 1.35 : isSuspicious ? 1.15 : 1.0;
+    const finalBoost = state.finalSequenceActive ? 1.15 : 1.0;
+    const speedMult = (isDetected ? 1.35 : isSuspicious ? 1.15 : 1.0) * finalBoost;
     const visionMult = isDetected ? 1.2 : isSuspicious ? 1.08 : 1.0;
-    const detectMult = isDetected ? 1.35 : isSuspicious ? 1.15 : 1.0;
+    const detectMult = (isDetected ? 1.35 : isSuspicious ? 1.15 : 1.0) * finalBoost;
 
     for (const g of state.guards) {
       const sees = canDetect && canSeePlayer(g.x, g.y, g.angle, g.fov, g.range * visionMult);
@@ -2482,7 +2620,9 @@
   }
 
   function updateHUD() {
-    timerDisplay.textContent = formatTime(state.elapsed);
+    timerDisplay.textContent = formatTime(state.timeRemaining);
+    timerDisplay.dataset.state =
+      state.timeRemaining <= 15 ? "critical" : state.timeRemaining <= 30 ? "warn" : "normal";
     detectFill.style.width = `${Math.round(state.globalDetect * 100)}%`;
 
     const hp = state.player ? Math.ceil(state.player.health) : PLAYER_MAX_HEALTH;
@@ -3852,6 +3992,17 @@
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
           ctx.fillText(`ALARM ACTIVE • ${Math.ceil(state.alarmTimer)}s`, VIEW_W / 2, 23);
+        } else if (state.finalSequenceActive) {
+          ctx.fillStyle = "rgba(120, 53, 15, 0.84)";
+          ctx.strokeStyle = "#fde68a";
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(VIEW_W / 2 - 118, 12, 236, 22);
+          ctx.strokeRect(VIEW_W / 2 - 118, 12, 236, 22);
+          ctx.font = "800 10px ui-monospace, Consolas, monospace";
+          ctx.fillStyle = "#fef08a";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("FINAL DELIVERY: REACH BAY-D!", VIEW_W / 2, 23);
         }
         ctx.restore();
       } else if (state.alertState === "caution") {
