@@ -186,6 +186,42 @@ body {
   transition: width 0.08s linear;
 }
 
+.hp-track {
+  width: 78px;
+}
+
+.hp-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #059669, #34d399);
+  transition: width 0.1s ease-out, background 0.2s ease;
+}
+
+.hp-fill[data-state="warn"] {
+  background: linear-gradient(90deg, #d97706, #fbbf24);
+}
+
+.hp-fill[data-state="low"] {
+  background: linear-gradient(90deg, #b91c1c, #f87171);
+  animation: pulse-alert 0.55s ease-in-out infinite alternate;
+}
+
+.hp-value {
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #a7f3d0;
+  min-width: 24px;
+  text-align: right;
+}
+
+.hp-value[data-state="warn"] {
+  color: #fcd34d;
+}
+
+.hp-value[data-state="low"] {
+  color: #fca5a5;
+}
+
 .stat-item {
   display: flex;
   align-items: center;

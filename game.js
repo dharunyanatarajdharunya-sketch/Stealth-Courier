@@ -13,17 +13,21 @@
 
   // Player tuning
   const PLAYER_RADIUS = 14;
+  const PLAYER_MAX_HEALTH = 100;
   const WALK_SPEED = 185;
   const SNEAK_SPEED = 100;
   const DASH_SPEED = 415;
   const DASH_DURATION = 0.19;
   const DASH_COOLDOWN = 1.05;
 
-  // Guard tuning
+  // Guard tuning (slow, readable patrol)
   const GUARD_RADIUS = 15;
-  const GUARD_PATROL_SPEED = 78;
-  const GUARD_INVESTIGATE_SPEED = 105;
-  const GUARD_CHASE_SPEED = 162;
+  const GUARD_PATROL_SPEED = 56;
+  const GUARD_INVESTIGATE_SPEED = 78;
+  const GUARD_CHASE_SPEED = 112;
+  const GUARD_ALERT_STING = 15;
+  const GUARD_VISION_DPS = 26;
+  const GUARD_CONTACT_DAMAGE = 25;
 
   // DOM References
   const canvas = document.getElementById("game-canvas");
@@ -41,6 +45,8 @@
 
   const alertPill = document.getElementById("alert-pill");
   const alertLabel = document.getElementById("alert-label");
+  const hpFill = document.getElementById("hp-fill");
+  const hpValue = document.getElementById("hp-value");
   const detectFill = document.getElementById("detect-fill");
   const pkgPipsEl = document.getElementById("pkg-pips");
   const pkgCountEl = document.getElementById("pkg-count");
@@ -180,73 +186,24 @@
     { id: "p3", x: 574, y: 620, label: "PKG-3", zone: "South Bay" },
   ];
 
-  // Guard initial configs
+  // Single slow-moving security guard with a simple rectangular patrol route
   const GUARD_CONFIGS = [
     {
-      name: "North Watch",
+      name: "Security Guard",
       waypoints: [
-        { x: 468, y: 106 },
-        { x: 794, y: 106 },
+        { x: 458, y: 360 },
+        { x: 686, y: 360 },
+        { x: 686, y: 212 },
+        { x: 458, y: 212 },
       ],
-      pauseDuration: 1.15,
-      fov: 0.92,
-      range: 205,
-    },
-    {
-      name: "Freight Lane",
-      waypoints: [
-        { x: 462, y: 360 },
-        { x: 678, y: 360 },
-      ],
-      pauseDuration: 1.25,
-      fov: 0.96,
-      range: 195,
-    },
-    {
-      name: "South Bay",
-      waypoints: [
-        { x: 454, y: 616 },
-        { x: 794, y: 616 },
-      ],
-      pauseDuration: 1.15,
-      fov: 0.92,
-      range: 205,
-    },
-    {
-      name: "East Sentry",
-      waypoints: [
-        { x: 1056, y: 198 },
-        { x: 1056, y: 522 },
-      ],
-      pauseDuration: 0.95,
-      fov: 0.98,
-      range: 185,
+      pauseDuration: 1.1,
+      fov: 0.94,
+      range: 215,
     },
   ];
 
-  // Fixed sweeping security cameras
-  const CAMERA_CONFIGS = [
-    {
-      x: 268,
-      y: 360,
-      baseAngle: 0,
-      sweepAmp: 0.62,
-      sweepSpeed: 0.72,
-      phase: 0,
-      fov: 0.66,
-      range: 235,
-    },
-    {
-      x: 1248,
-      y: 188,
-      baseAngle: Math.PI - 0.34,
-      sweepAmp: 0.46,
-      sweepSpeed: 0.64,
-      phase: 1.4,
-      fov: 0.62,
-      range: 245,
-    },
-  ];
+  // No extra wall cameras — focus stealth gameplay cleanly on the single guard
+  const CAMERA_CONFIGS = [];
 
   // ========================================================================
   // Procedural Audio Engine (Web Audio API — zero external assets)
@@ -327,6 +284,10 @@
     alert() {
       this._tone(540, 0.12, "sawtooth", 0.07, 740);
       setTimeout(() => this._tone(760, 0.18, "sawtooth", 0.07, 520), 110);
+    }
+
+    hurt() {
+      this._tone(185, 0.14, "sawtooth", 0.065, 92);
     }
 
     caught() {
@@ -645,6 +606,11 @@
       vy: 0,
       actualSpeed: 0,
       angle: 0,
+      health: PLAYER_MAX_HEALTH,
+      maxHealth: PLAYER_MAX_HEALTH,
+      hurtFlash: 0,
+      contactCooldown: 0,
+      damageTickTimer: 0,
       sneaking: false,
       inShadow: false,
       onGrate: false,
@@ -1129,6 +1095,12 @@
       if (pt.life <= 0) state.particles.splice(i, 1);
     }
 
+    if (state.player) {
+      if (state.player.hurtFlash > 0) state.player.hurtFlash = Math.max(0, state.player.hurtFlash - dt * 3.2);
+      if (state.player.contactCooldown > 0) state.player.contactCooldown = Math.max(0, state.player.contactCooldown - dt);
+      if (state.player.damageTickTimer > 0) state.player.damageTickTimer = Math.max(0, state.player.damageTickTimer - dt);
+    }
+
     // Keep cameras & guards patrolling smoothly even on Title screen so warehouse feels alive
     if (state.phase === "title") {
       if (state.player) state.player.idlePhase += dt * 2.8;
@@ -1361,6 +1333,25 @@
     }
   }
 
+  function damagePlayer(amount, label = null, reason = "The security guard drained all of your health.") {
+    const p = state.player;
+    if (!p || state.phase !== "playing") return;
+    p.health = Math.max(0, p.health - amount);
+    p.hurtFlash = 1;
+    state.shake = Math.max(state.shake, amount >= 15 ? 7 : 3.5);
+
+    if (label) {
+      sfx.hurt();
+      addFloatingText(p.x, p.y - 28, label, "#fca5a5");
+    }
+
+    if (p.health <= 0) {
+      triggerCaught(reason);
+    } else {
+      updateHUD();
+    }
+  }
+
   function updateGuards(dt, canDetect) {
     const p = state.player;
     for (const g of state.guards) {
@@ -1381,8 +1372,30 @@
         if (g.suspicion >= 1 && g.mode !== "alert") {
           g.mode = "alert";
           sfx.alert();
+          damagePlayer(
+            GUARD_ALERT_STING,
+            `DETECTED! -${GUARD_ALERT_STING} HP`,
+            "You were detected by the security guard and ran out of health."
+          );
+          p.damageTickTimer = 0.42;
+          if (state.phase !== "playing") return;
         } else if (g.suspicion >= 0.32 && g.mode === "patrol") {
           g.mode = "investigate";
+        }
+
+        // Continuous health loss while staying exposed in the guard's active vision cone
+        if (g.mode === "alert" && state.phase === "playing") {
+          damagePlayer(
+            GUARD_VISION_DPS * dt,
+            null,
+            "The security guard kept you in sight until your health hit zero."
+          );
+          if (state.phase !== "playing") return;
+          if (p.damageTickTimer <= 0) {
+            p.damageTickTimer = 0.55;
+            sfx.hurt();
+            addFloatingText(p.x, p.y - 26, "-HP", "#f87171");
+          }
         }
       } else {
         g.suspicion = Math.max(0, g.suspicion - dt * (g.mode === "alert" ? 0.24 : 0.34));
@@ -1402,7 +1415,7 @@
           g.angle = rotateToward(g.angle, desired, dt * 6.5);
           g.x += (dx / dist) * GUARD_CHASE_SPEED * dt;
           g.y += (dy / dist) * GUARD_CHASE_SPEED * dt;
-          g.stride += dt * 10;
+          g.stride += dt * 8.5;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
           g.angle += Math.sin(state.time * 4.2) * dt * 2.2;
@@ -1421,7 +1434,7 @@
           g.angle = rotateToward(g.angle, desired, dt * 4.2);
           g.x += (dx / dist) * GUARD_INVESTIGATE_SPEED * dt;
           g.y += (dy / dist) * GUARD_INVESTIGATE_SPEED * dt;
-          g.stride += dt * 6.5;
+          g.stride += dt * 5.8;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
           const lookAngle = Math.atan2(dy, dx);
@@ -1441,14 +1454,14 @@
         if (g.pauseTimer > 0) {
           g.pauseTimer -= dt;
           g.sweepTimer += dt;
-          const lookSweep = g.sweepBase + Math.sin(g.sweepTimer * 2.2) * 0.55;
-          g.angle = rotateToward(g.angle, lookSweep, dt * 2.6);
+          const lookSweep = g.sweepBase + Math.sin(g.sweepTimer * 2.2) * 0.52;
+          g.angle = rotateToward(g.angle, lookSweep, dt * 2.4);
         } else if (dist > 5) {
           const desired = Math.atan2(dy, dx);
-          g.angle = rotateToward(g.angle, desired, dt * 4.5);
+          g.angle = rotateToward(g.angle, desired, dt * 4.0);
           g.x += (dx / dist) * GUARD_PATROL_SPEED * dt;
           g.y += (dy / dist) * GUARD_PATROL_SPEED * dt;
-          g.stride += dt * 5.2;
+          g.stride += dt * 4.6;
           resolveCircleCollisions(g, GUARD_RADIUS);
         } else {
           g.wpIndex = (g.wpIndex + 1) % g.waypoints.length;
@@ -1459,14 +1472,30 @@
         }
       }
 
-      // Close-contact capture check
+      // Close-contact damage with knockback (drains health instead of instant unfair loss)
       if (canDetect) {
-        const contactDist = Math.hypot(p.x - g.x, p.y - g.y);
-        if (contactDist < PLAYER_RADIUS + GUARD_RADIUS + 4) {
-          if (g.mode === "alert" || g.suspicion > 0.35 || contactDist < PLAYER_RADIUS + GUARD_RADIUS - 3) {
-            triggerCaught(`${g.name} intercepted you before you could reach the Drop Zone.`);
-            return;
-          }
+        const dx = p.x - g.x;
+        const dy = p.y - g.y;
+        const contactDist = Math.hypot(dx, dy);
+        if (contactDist < PLAYER_RADIUS + GUARD_RADIUS + 4 && p.contactCooldown <= 0) {
+          p.contactCooldown = 0.9;
+          g.mode = "alert";
+          g.suspicion = 1;
+          g.investigatePos = { x: p.x, y: p.y };
+          g.investigateTimer = 3.2;
+
+          // Gentle knockback away from the guard
+          const nx = contactDist > 0.01 ? dx / contactDist : 1;
+          const ny = contactDist > 0.01 ? dy / contactDist : 0;
+          p.vx = nx * 240;
+          p.vy = ny * 240;
+
+          damagePlayer(
+            GUARD_CONTACT_DAMAGE,
+            `-${GUARD_CONTACT_DAMAGE} HP`,
+            "The security guard caught you and drained your remaining health."
+          );
+          if (state.phase !== "playing") return;
         }
       }
     }
@@ -1509,6 +1538,14 @@
   function updateHUD() {
     timerDisplay.textContent = formatTime(state.elapsed);
     detectFill.style.width = `${Math.round(state.globalDetect * 100)}%`;
+
+    const hp = state.player ? Math.ceil(state.player.health) : PLAYER_MAX_HEALTH;
+    const hpPct = clamp((hp / PLAYER_MAX_HEALTH) * 100, 0, 100);
+    const hpState = hp <= 30 ? "low" : hp <= 60 ? "warn" : "good";
+    hpFill.style.width = `${hpPct}%`;
+    hpFill.dataset.state = hpState;
+    hpValue.textContent = String(hp);
+    hpValue.dataset.state = hpState;
 
     alertPill.dataset.state = state.alertState;
     alertLabel.textContent = state.alertState.toUpperCase();
@@ -1572,8 +1609,9 @@
     // 1. Baked concrete warehouse floor, walkways, markings & ambient lights
     ctx.drawImage(floorCanvas, 0, 0);
 
-    // 2. Animated Delivery Drop Zone
+    // 2. Animated Delivery Drop Zone & Guard Patrol Route Marker
     drawDropZone();
+    drawGuardPatrolPaths();
 
     // 3. Noise ripples on the floor
     for (const r of state.ripples) {
@@ -2145,8 +2183,8 @@
     ctx.stroke();
 
     // Shoulders / dark stealth jacket torso
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = isDashing ? "#7dd3fc" : "#38bdf8";
+    ctx.fillStyle = p.hurtFlash > 0.2 ? "#450a0a" : "#0f172a";
+    ctx.strokeStyle = p.hurtFlash > 0.15 ? "#f87171" : isDashing ? "#7dd3fc" : "#38bdf8";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(bob * 0.35, 0, 10.2, 13 + breathe * 0.8, 0, 0, Math.PI * 2);
@@ -2193,8 +2231,48 @@
     }
   }
 
+  function drawGuardPatrolPaths() {
+    ctx.save();
+    for (const g of state.guards) {
+      if (!g.waypoints || g.waypoints.length < 2) continue;
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.2)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 8]);
+      ctx.beginPath();
+      ctx.moveTo(g.waypoints[0].x, g.waypoints[0].y);
+      for (let i = 1; i < g.waypoints.length; i++) {
+        ctx.lineTo(g.waypoints[i].x, g.waypoints[i].y);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Small corner waypoint nodes
+      for (const wp of g.waypoints) {
+        ctx.fillStyle = "rgba(251, 191, 36, 0.34)";
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawGuards() {
     for (const g of state.guards) {
+      // Expanding warning halo around the guard when suspicious or alerted
+      if (g.mode === "alert" || g.suspicion >= 0.2) {
+        const pulse = (state.time * 2.2) % 1;
+        const ringColor = g.mode === "alert" ? "239, 68, 68" : "245, 158, 11";
+        ctx.save();
+        ctx.strokeStyle = `rgba(${ringColor}, ${(1 - pulse) * 0.7})`;
+        ctx.lineWidth = g.mode === "alert" ? 3 : 2;
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, GUARD_RADIUS + 6 + pulse * 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.save();
       ctx.translate(g.x, g.y);
 
@@ -2242,27 +2320,40 @@
 
       ctx.restore();
 
-      // Overhead suspicion ring & indicator (? / !)
+      // Overhead suspicion ring & visible warning indicator (? / ! + callout pill)
       if (g.suspicion > 0.08 || g.mode === "alert") {
-        const badgeY = g.y - 26;
+        const isAlert = g.mode === "alert";
+        const col = isAlert ? "#ef4444" : "#f59e0b";
+        const badgeY = g.y - 28;
         ctx.save();
-        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
         ctx.beginPath();
-        ctx.arc(g.x, badgeY, 10, 0, Math.PI * 2);
+        ctx.arc(g.x, badgeY, 11, 0, Math.PI * 2);
         ctx.fill();
 
-        const col = g.mode === "alert" ? "#ef4444" : "#f59e0b";
         ctx.strokeStyle = col;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
-        ctx.arc(g.x, badgeY, 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.suspicion);
+        ctx.arc(g.x, badgeY, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(g.suspicion, isAlert ? 1 : 0));
         ctx.stroke();
 
-        ctx.font = "900 12px system-ui, sans-serif";
+        ctx.font = "900 13px system-ui, sans-serif";
         ctx.fillStyle = col;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(g.mode === "alert" ? "!" : "?", g.x, badgeY + 0.5);
+        ctx.fillText(isAlert ? "!" : "?", g.x, badgeY + 0.5);
+
+        // High-visibility text warning pill above badge
+        const text = isAlert ? "DETECTED!" : "WARNING";
+        const pillW = isAlert ? 66 : 58;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(g.x - pillW / 2, badgeY - 28, pillW, 14);
+        ctx.strokeRect(g.x - pillW / 2, badgeY - 28, pillW, 14);
+        ctx.font = "800 8.5px ui-monospace, Consolas, monospace";
+        ctx.fillStyle = isAlert ? "#fca5a5" : "#fde68a";
+        ctx.fillText(text, g.x, badgeY - 20.5);
         ctx.restore();
       }
     }
@@ -2319,14 +2410,24 @@
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-    // Subtle red pulse border when detected/alerted
-    if (state.alertState === "alert" && state.phase === "playing") {
-      const pulse = 0.22 + 0.14 * Math.sin(state.time * 9);
-      ctx.save();
-      ctx.strokeStyle = `rgba(239, 68, 68, ${pulse})`;
-      ctx.lineWidth = 14;
-      ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
-      ctx.restore();
+    // Warning border when spotted (amber) or detected/taking damage (red)
+    if (state.phase === "playing") {
+      if (state.alertState === "alert" || (state.player && state.player.hurtFlash > 0.1)) {
+        const hurtBoost = state.player ? state.player.hurtFlash * 0.25 : 0;
+        const pulse = 0.24 + 0.14 * Math.sin(state.time * 9) + hurtBoost;
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${Math.min(0.75, pulse)})`;
+        ctx.lineWidth = 16;
+        ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+        ctx.restore();
+      } else if (state.alertState === "caution") {
+        const pulse = 0.14 + 0.08 * Math.sin(state.time * 6);
+        ctx.save();
+        ctx.strokeStyle = `rgba(245, 158, 11, ${pulse})`;
+        ctx.lineWidth = 10;
+        ctx.strokeRect(0, 0, WORLD_W, WORLD_H);
+        ctx.restore();
+      }
     }
   }
 
