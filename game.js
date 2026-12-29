@@ -624,6 +624,7 @@
       y: PLAYER_SPAWN.y,
       vx: 0,
       vy: 0,
+      actualSpeed: 0,
       angle: 0,
       sneaking: false,
       inShadow: false,
@@ -633,6 +634,9 @@
       dashDirX: 1,
       dashDirY: 0,
       stride: 0,
+      animBlend: 0,
+      idlePhase: 0,
+      footSide: 1,
       stepTimer: 0,
       delivered: false,
     };
@@ -843,9 +847,14 @@
     return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
   }
 
+  function clampToPlayableArea(entity, radius) {
+    entity.x = clamp(entity.x, WALL_T + radius, WORLD_W - WALL_T - radius);
+    entity.y = clamp(entity.y, WALL_T + radius, WORLD_H - WALL_T - radius);
+  }
+
   function resolveCircleCollisions(entity, radius) {
-    // Resolve against walls & solid obstacles (3 passes for crisp corner sliding)
-    for (let pass = 0; pass < 3; pass++) {
+    // Resolve against walls, solid obstacles & drums (4 passes for crisp corner sliding)
+    for (let pass = 0; pass < 4; pass++) {
       for (const rect of SOLID_RECTS) {
         const cx = clamp(entity.x, rect.x, rect.x + rect.w);
         const cy = clamp(entity.y, rect.y, rect.y + rect.h);
@@ -886,6 +895,9 @@
           entity.y += (dy / dist) * push;
         }
       }
+
+      // Always keep entity strictly inside playable warehouse perimeter
+      clampToPlayableArea(entity, radius);
     }
   }
 
@@ -976,6 +988,7 @@
 
     // Keep cameras & guards patrolling smoothly even on Title screen so warehouse feels alive
     if (state.phase === "title") {
+      if (state.player) state.player.idlePhase += dt * 2.8;
       updateCameras(dt, false);
       updateGuards(dt, false);
       return;
@@ -996,52 +1009,109 @@
   function updatePlayer(dt) {
     const p = state.player;
     p.sneaking = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    p.idlePhase += dt * 2.8;
     if (p.dashCooldown > 0) p.dashCooldown = Math.max(0, p.dashCooldown - dt);
+
+    let inputX = 0;
+    let inputY = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) inputY -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) inputY += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) inputX -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) inputX += 1;
 
     if (p.dashTimer > 0) {
       p.dashTimer = Math.max(0, p.dashTimer - dt);
       p.vx = p.dashDirX * DASH_SPEED;
       p.vy = p.dashDirY * DASH_SPEED;
+    } else if (inputX !== 0 || inputY !== 0) {
+      // Normalized diagonal movement so diagonal speed matches cardinal speed
+      const len = Math.hypot(inputX, inputY);
+      const ix = inputX / len;
+      const iy = inputY / len;
+      const targetSpeed = p.sneaking ? SNEAK_SPEED : WALK_SPEED;
+      // Frame-rate-independent smooth acceleration
+      const accelBlend = 1 - Math.exp(-16 * dt);
+      p.vx += (ix * targetSpeed - p.vx) * accelBlend;
+      p.vy += (iy * targetSpeed - p.vy) * accelBlend;
+      const targetAngle = Math.atan2(iy, ix);
+      p.angle = rotateToward(p.angle, targetAngle, dt * 15);
     } else {
-      let ix = 0;
-      let iy = 0;
-      if (keys.has("KeyW") || keys.has("ArrowUp")) iy -= 1;
-      if (keys.has("KeyS") || keys.has("ArrowDown")) iy += 1;
-      if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
-      if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
-
-      if (ix !== 0 || iy !== 0) {
-        const len = Math.hypot(ix, iy);
-        ix /= len;
-        iy /= len;
-        const speed = p.sneaking ? SNEAK_SPEED : WALK_SPEED;
-        p.vx += (ix * speed - p.vx) * Math.min(1, dt * 18);
-        p.vy += (iy * speed - p.vy) * Math.min(1, dt * 18);
-        const targetAngle = Math.atan2(iy, ix);
-        p.angle = rotateToward(p.angle, targetAngle, dt * 14);
-      } else {
-        p.vx *= Math.pow(0.001, dt);
-        p.vy *= Math.pow(0.001, dt);
-        if (Math.hypot(p.vx, p.vy) < 4) {
-          p.vx = 0;
-          p.vy = 0;
-        }
+      // Smooth exponential deceleration to a crisp halt
+      const decelBlend = 1 - Math.exp(-14 * dt);
+      p.vx += (0 - p.vx) * decelBlend;
+      p.vy += (0 - p.vy) * decelBlend;
+      if (Math.hypot(p.vx, p.vy) < 4) {
+        p.vx = 0;
+        p.vy = 0;
       }
     }
 
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    resolveCircleCollisions(p, PLAYER_RADIUS);
+    // Sub-stepped movement prevents wall tunneling during dashes or frame spikes
+    const startX = p.x;
+    const startY = p.y;
+    const moveDist = Math.hypot(p.vx * dt, p.vy * dt);
+    const maxStep = PLAYER_RADIUS * 0.45;
+    const steps = Math.max(1, Math.ceil(moveDist / maxStep));
+    const subDx = (p.vx * dt) / steps;
+    const subDy = (p.vy * dt) / steps;
 
-    const speed = Math.hypot(p.vx, p.vy);
+    for (let s = 0; s < steps; s++) {
+      p.x += subDx;
+      p.y += subDy;
+      resolveCircleCollisions(p, PLAYER_RADIUS);
+    }
+
+    // Compute actual velocity after wall sliding so animation matches real motion
+    const actualDx = p.x - startX;
+    const actualDy = p.y - startY;
+    const actualVx = actualDx / dt;
+    const actualVy = actualDy / dt;
+    const actualSpeed = Math.hypot(actualVx, actualVy);
+    p.actualSpeed = actualSpeed;
+
+    // Dampen blocked velocity component against walls to prevent sticky buildup
+    if (Math.abs(p.vx) > 1 && Math.abs(actualVx) < Math.abs(p.vx) * 0.25) {
+      p.vx = actualVx;
+    }
+    if (Math.abs(p.vy) > 1 && Math.abs(actualVy) < Math.abs(p.vy) * 0.25) {
+      p.vy = actualVy;
+    }
+
     p.inShadow = SHADOW_ZONES.some((sz) => pointInRect(p.x, p.y, sz));
     p.onGrate = NOISE_GRATES.some((gr) => pointInRect(p.x, p.y, gr));
 
-    if (speed > 20 && p.dashTimer <= 0) {
-      p.stride += dt * (p.sneaking ? 6 : 11);
+    // Smooth walking animation blend (ramps cleanly between idle and full stride)
+    const speedRatio = clamp(actualSpeed / WALK_SPEED, 0, 1.35);
+    const targetAnimBlend = actualSpeed > 12 ? clamp(speedRatio, 0.25, 1) : 0;
+    const animLerp = 1 - Math.exp(-12 * dt);
+    p.animBlend += (targetAnimBlend - p.animBlend) * animLerp;
+
+    if (actualSpeed > 12) {
+      const cycleRate = p.dashTimer > 0 ? 18 : p.sneaking ? 7.2 : 12.2;
+      p.stride += dt * cycleRate * clamp(speedRatio, 0.45, 1.35);
+    }
+
+    if (actualSpeed > 16 && p.dashTimer <= 0) {
       p.stepTimer -= dt;
       if (p.stepTimer <= 0) {
-        p.stepTimer = p.sneaking ? 0.44 : 0.28;
+        p.stepTimer = p.sneaking ? 0.42 : 0.27;
+        p.footSide *= -1;
+
+        // Subtle footstep dust puff at alternating boot position
+        const footAngle = p.angle + (Math.PI / 2) * p.footSide;
+        const fx = p.x + Math.cos(footAngle) * 5 - Math.cos(p.angle) * 4;
+        const fy = p.y + Math.sin(footAngle) * 5 - Math.sin(p.angle) * 4;
+        state.particles.push({
+          x: fx,
+          y: fy,
+          vx: -Math.cos(p.angle) * (10 + Math.random() * 14) + (Math.random() - 0.5) * 10,
+          vy: -Math.sin(p.angle) * (10 + Math.random() * 14) + (Math.random() - 0.5) * 10,
+          life: 0.24 + Math.random() * 0.12,
+          maxLife: 0.36,
+          size: p.sneaking ? 2 : 2.8,
+          color: p.onGrate ? "rgba(251, 191, 36, 0.45)" : "rgba(148, 163, 184, 0.38)",
+        });
+
         if (p.onGrate && !p.sneaking) {
           sfx.grateStep();
           emitNoise(p.x, p.y, 152, "rgba(245, 158, 11, 0.72)");
@@ -1703,6 +1773,16 @@
     ctx.save();
     ctx.translate(p.x, p.y);
 
+    const walkSin = Math.sin(p.stride);
+    const walkCos = Math.cos(p.stride);
+    const blend = p.animBlend;
+    const isDashing = p.dashTimer > 0;
+    const breathe = Math.sin(p.idlePhase) * (1 - blend) * 0.45;
+    const bob = Math.abs(walkSin) * 1.3 * blend;
+    const legStride = (p.sneaking ? 4.8 : 7.4) * blend;
+    const armSwing = (p.sneaking ? 3.2 : 5.4) * blend;
+    const bodyTwist = walkSin * 0.08 * blend;
+
     // Shadow concealment ring
     if (p.inShadow) {
       ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
@@ -1714,63 +1794,132 @@
       ctx.setLineDash([]);
     }
 
-    // Ground shadow
-    ctx.fillStyle = "rgba(0,0,0,0.4)";
+    // Ground contact shadow (shifts subtly with walk bob)
+    ctx.fillStyle = "rgba(0,0,0,0.42)";
     ctx.beginPath();
-    ctx.arc(3, 5, p.sneaking ? PLAYER_RADIUS - 1 : PLAYER_RADIUS + 1, 0, Math.PI * 2);
+    ctx.ellipse(
+      3,
+      5 + bob * 0.4,
+      (p.sneaking ? PLAYER_RADIUS - 1.5 : PLAYER_RADIUS + 0.5) + (isDashing ? 2.5 : 0),
+      p.sneaking ? PLAYER_RADIUS - 2 : PLAYER_RADIUS - 0.5,
+      p.angle,
+      0,
+      Math.PI * 2
+    );
     ctx.fill();
 
-    // Rotate toward movement direction
-    ctx.rotate(p.angle);
-    const scale = p.sneaking ? 0.9 : 1;
-    ctx.scale(scale, scale);
+    // Rotate toward facing direction with slight torso twist during stride
+    ctx.rotate(p.angle + bodyTwist);
+    const baseScale = p.sneaking ? 0.9 : 1;
+    const stretchX = isDashing ? 1.12 : 1 + bob * 0.025;
+    const stretchY = isDashing ? 0.9 : 1 - bob * 0.02 + breathe * 0.025;
+    ctx.scale(baseScale * stretchX, baseScale * stretchY);
 
-    // Subtle arm swing while moving
-    const swing = Math.sin(p.stride) * 3.5;
+    // Articulated boots/feet stepping alternately forward & back
+    const leftFootX = walkSin * legStride;
+    const rightFootX = -walkSin * legStride;
+    const leftLift = Math.max(0, walkCos) * blend;
+    const rightLift = Math.max(0, -walkCos) * blend;
 
-    // Courier parcel satchel tucked on right/back side
+    // Left boot
+    ctx.save();
+    ctx.translate(leftFootX, -6.5);
+    ctx.fillStyle = "#0b1220";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 5.2 + leftLift * 0.8, 3.1 + leftLift * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Right boot
+    ctx.save();
+    ctx.translate(rightFootX, 6.5);
+    ctx.fillStyle = "#0b1220";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 5.2 + rightLift * 0.8, 3.1 + rightLift * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Courier parcel satchel tucked on back (gentle bounce as courier walks)
     if (!p.delivered) {
+      ctx.save();
+      ctx.translate(-8 - bob * 0.4, walkSin * 0.8 * blend);
+      ctx.rotate(-walkSin * 0.07 * blend);
       ctx.fillStyle = "#d97706";
       ctx.strokeStyle = "#fde68a";
       ctx.lineWidth = 1.4;
-      ctx.fillRect(-13, -7, 10, 14);
-      ctx.strokeRect(-13, -7, 10, 14);
+      ctx.fillRect(-5, -7, 10, 14);
+      ctx.strokeRect(-5, -7, 10, 14);
+      // Cross strap tape
+      ctx.fillStyle = "rgba(120, 53, 15, 0.55)";
+      ctx.fillRect(-1.5, -7, 3, 14);
       // Blinking courier tag LED
       if (Math.sin(state.time * 7) > -0.2) {
         ctx.fillStyle = "#34d399";
         ctx.beginPath();
-        ctx.arc(-8, 0, 2, 0, Math.PI * 2);
+        ctx.arc(0, 0, 2, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.restore();
     }
 
-    // Shoulders / dark stealth jacket
-    ctx.fillStyle = "#0f172a";
-    ctx.strokeStyle = "#38bdf8";
-    ctx.lineWidth = 2;
+    // Swinging arms (opposing legs for natural top-down walk cycle)
+    const leftArmX = 3.5 - walkSin * armSwing;
+    const rightArmX = 3.5 + walkSin * armSwing;
+
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.lineWidth = 1.2;
+
+    // Left forearm & hand
     ctx.beginPath();
-    ctx.ellipse(0, 0, 10.5, 13.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(leftArmX, -11.2, 4.8, 3.6, -walkSin * 0.14 * blend, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Arms
+    // Right forearm & hand
+    ctx.beginPath();
+    ctx.ellipse(rightArmX, 11.2, 4.8, 3.6, walkSin * 0.14 * blend, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Shoulders / dark stealth jacket torso
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = isDashing ? "#7dd3fc" : "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(bob * 0.35, 0, 10.2, 13 + breathe * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Backpack harness straps across shoulders
+    ctx.strokeStyle = "rgba(245, 158, 11, 0.6)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-4, -8);
+    ctx.lineTo(4, -5);
+    ctx.moveTo(-4, 8);
+    ctx.lineTo(4, 5);
+    ctx.stroke();
+
+    // Hood / head (slight forward lean when walking/dashing)
+    const headX = 2.2 + (isDashing ? 1.8 : bob * 0.4);
+    const headY = -walkSin * 0.7 * blend;
     ctx.fillStyle = "#1e293b";
     ctx.beginPath();
-    ctx.arc(5 + swing * 0.6, -10, 4.2, 0, Math.PI * 2);
-    ctx.arc(5 - swing * 0.6, 10, 4.2, 0, Math.PI * 2);
+    ctx.arc(headX, headY, 8.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hood / head
-    ctx.fillStyle = "#1e293b";
-    ctx.beginPath();
-    ctx.arc(2, 0, 8.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Glowing cyan visor strip (gives crisp forward orientation!)
-    ctx.fillStyle = p.sneaking ? "#7dd3fc" : "#38bdf8";
+    // Glowing cyan visor strip (crisp forward orientation)
+    ctx.fillStyle = isDashing ? "#e0f2fe" : p.sneaking ? "#7dd3fc" : "#38bdf8";
     ctx.shadowColor = "#38bdf8";
-    ctx.shadowBlur = 8;
-    ctx.fillRect(6, -5, 4, 10);
+    ctx.shadowBlur = isDashing ? 12 : 8;
+    ctx.fillRect(headX + 4, headY - 5, 4, 10);
     ctx.shadowBlur = 0;
 
     ctx.restore();
